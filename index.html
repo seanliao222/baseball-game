@@ -2473,8 +2473,8 @@
         TEAMS.forEach(team => {
             if (team.lg === 'APBC' && team.abbr !== '亞冠中華') return;
             team.roster.batters = team.roster.batters.filter(b => b.name !== '廖宣皓' && b.name !== '廖宣瑜');
-            team.roster.batters.push({ name: '廖宣皓', bats: 'R', throws: 'R', pos: 'SS', avg: '.312', hr: 24, rbi: 78, con: 82, pow: 81, spd: 80, arm: 80, def: 78, obp: 0.407, slg: 0.560 });
-            team.roster.batters.push({ name: '廖宣瑜', bats: 'R', throws: 'R', pos: 'CF', avg: '.325', hr: 30, rbi: 88, con: 86, pow: 87, spd: 76, arm: 82, def: 80, obp: 0.420, slg: 0.585 });
+            team.roster.batters.push({ name: '廖宣皓', alt: ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'], bats: 'R', throws: 'R', pos: 'SS', avg: '.312', hr: 24, rbi: 78, con: 82, pow: 81, spd: 80, arm: 80, def: 78, obp: 0.407, slg: 0.560 });
+            team.roster.batters.push({ name: '廖宣瑜', alt: ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'], bats: 'R', throws: 'R', pos: 'CF', avg: '.325', hr: 30, rbi: 88, con: 86, pow: 87, spd: 76, arm: 82, def: 80, obp: 0.420, slg: 0.585 });
             team.roster.pitchers = team.roster.pitchers.filter(p => p.name !== '廖宣皓' && p.name !== '廖宣瑜');
             team.roster.pitchers.push({ name: '廖宣皓', throws: 'R', vel: 94, ctrl: 82, stm: 80, era: '2.80', k: 150, pitches: [{ id: 0, lv: 5 }, { id: 1, lv: 5 }, { id: 2, lv: 5 }, { id: 5, lv: 4 }] });
             team.roster.pitchers.push({ name: '廖宣瑜', throws: 'R', vel: 92, ctrl: 85, stm: 78, era: '2.70', k: 140, pitches: [{ id: 0, lv: 5 }, { id: 2, lv: 5 }, { id: 5, lv: 5 }, { id: 4, lv: 4 }] });
@@ -4105,7 +4105,8 @@
         const JOY_TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);      // a finger is the primary pointer: phone / tablet, not a laptop with a touch screen
         function joyStep() {
             if (!JOY.active || !uiBatting() || (MP.active && !MP.isHost)) return false;
-            const dt = joyDt(); G.curX = clamp(G.curX + JOY.x * JOY_SPEED * dt, -1.5, 1.5); G.curY = clamp(G.curY + JOY.y * JOY_SPEED * dt, -1.5, 1.5);
+            const dt = 1 / 60;      // update() is a fixed 60 Hz step; wall-clock dt made catch-up steps (several per frame) move ~0 and then jump, so the cursor stuttered
+            G.curX = clamp(G.curX + JOY.x * JOY_SPEED * dt, -1.5, 1.5); G.curY = clamp(G.curY + JOY.y * JOY_SPEED * dt, -1.5, 1.5);
             G.baseCurX = G.curX; G.baseCurY = G.curY; G.dragStartX = mouseX; G.dragStartY = mouseY;      // a later drag continues from here
             return true;
         }
