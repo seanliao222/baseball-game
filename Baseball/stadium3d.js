@@ -627,17 +627,17 @@ const Stadium3D = (function () {
         return new THREE.LatheGeometry(v, seg);
     }
     function buildGeos() {
-        const pr = [[0, -0.03], [0.15, -0.03], [0.162, 0.03], [0.152, 0.13], [0.17, 0.27], [0.2, 0.42], [0.208, 0.5], [0.185, 0.575], [0.1, 0.625], [0, 0.635]].map(([r, y]) => new THREE.Vector2(r, y));
-        geo.torso = new THREE.LatheGeometry(pr, 18);
-        geo.upperArm = limbGeo([[0.06, 0], [0.066, -0.07], [0.066, -0.15], [0.054, -0.24], [0.047, -0.29]], 12);
+        const pr = [[0, -0.03], [0.148, -0.03], [0.158, 0.03], [0.146, 0.12], [0.16, 0.22], [0.192, 0.33], [0.214, 0.43], [0.218, 0.5], [0.2, 0.56], [0.15, 0.605], [0.09, 0.628], [0, 0.636]].map(([r, y]) => new THREE.Vector2(r, y));
+        geo.torso = new THREE.LatheGeometry(pr, 24);
+        geo.upperArm = limbGeo([[0.062, 0], [0.068, -0.06], [0.071, -0.13], [0.064, -0.2], [0.051, -0.26], [0.046, -0.29]], 14);
         geo.sleeve = limbGeo([[0.062, 0], [0.068, -0.06], [0.068, -0.12], [0.064, -0.185]], 14);
-        geo.foreArm = limbGeo([[0.047, 0], [0.05, -0.05], [0.047, -0.11], [0.036, -0.22], [0.033, -0.27]], 12);
-        geo.thigh = limbGeo([[0.102, 0], [0.104, -0.08], [0.094, -0.26], [0.078, -0.42], [0.072, -0.46]], 14);
-        geo.shin = limbGeo([[0.072, 0], [0.078, -0.1], [0.076, -0.2], [0.058, -0.36], [0.05, -0.44]], 14);
+        geo.foreArm = limbGeo([[0.046, 0], [0.053, -0.04], [0.051, -0.09], [0.041, -0.17], [0.032, -0.24], [0.031, -0.27]], 14);
+        geo.thigh = limbGeo([[0.104, 0], [0.11, -0.07], [0.106, -0.18], [0.092, -0.3], [0.077, -0.42], [0.071, -0.46]], 16);
+        geo.shin = limbGeo([[0.071, 0], [0.08, -0.08], [0.082, -0.15], [0.07, -0.25], [0.055, -0.36], [0.049, -0.44]], 16);
         geo.sock = new THREE.CylinderGeometry(0.084, 0.064, 0.2, 14).translate(0, -0.33, 0);
         geo.ball = new THREE.SphereGeometry(1, 14, 10);
         geo.head = new THREE.SphereGeometry(0.108, 20, 16);
-        geo.cap = new THREE.SphereGeometry(0.122, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+        geo.cap = new THREE.SphereGeometry(0.122, 36, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
         geo.brim = new THREE.CylinderGeometry(0.135, 0.135, 0.012, 18, 1, false, -Math.PI * 0.5, Math.PI);
         geo.neck = new THREE.CylinderGeometry(0.052, 0.058, 0.12, 10).translate(0, 0.65, 0);
         // wooden bat (lathe profile, knob at origin, barrel along +y)
@@ -671,34 +671,34 @@ const Stadium3D = (function () {
 
     // painted almond eye (gradient iris, two catchlights, lash line, faint lid shadow); one shared material per iris colour
     // eye look, tunable live (F2 panel in the game): w/h = patch size, sq = squareness (lower = squarer), ir = iris radius, off = iris shift toward the nose, hl = catchlight size, lash = lash thickness
-    const EYE = { w: 0.31, h: 0.195, sq: 0.42, ir: 26, off: 16, hl: 9.5, lash: 4.5, sp: 0.04, ey: 0, browT: 17, browGap: 0.06, noseS: 1.15, noseY: -0.02, mouthW: 0.023, mouthY: -0.066, mouthT: 0.0018, jawW: 0.8, headW: 0.96, headH: 1.1, skin: 2.5, vary: 0 };      // vary = how much each person differs (0 = everyone identical)
+    const EYE = { w: 0.3, h: 0.19, sq: 0.6, ir: 28, off: 3, hl: 6.5, lash: 5.5, sp: 0.043, ey: -0.002, browT: 27, browGap: 0.026, noseS: 1.25, noseY: -0.026, mouthW: 0.021, mouthY: -0.064, mouthT: 0.002, jawW: 0.9, headW: 0.96, headH: 1.08, skin: 2.0, vary: 0.5 };      // vary = how much each person differs (0 = everyone identical)
     const eyeMats = {};
     function eyeMat(irisHex, mirror) {
         const ek = irisHex + (mirror ? 'm' : '');
         if (eyeMats[ek]) return eyeMats[ek];
         const c = canvasOf(160, 100), g = c.getContext('2d');
-        const k = x => Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, (x - 10) / 140))), EYE.sq);      // flatter top and bottom: a squarer eye
-        const top = x => 52 - 36 * k(x), bot = x => 52 + 32 * Math.pow(k(x), 0.8);          // rounder eye than an almond
-        g.beginPath(); g.moveTo(10, 54);
-        for (let x = 10; x <= 150; x += 4) g.lineTo(x, top(x) + 2);
+        const toNose = mirror ? 1 : -1, out = -toNose;
+        const k = x => Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, (x - 10) / 140))), EYE.sq);
+        const top = x => 56 - 36 * k(x) * (1 + 0.1 * ((x - 80) / 70) * out), bot = x => 56 + 24 * Math.pow(k(x), 0.9);
+        g.beginPath(); g.moveTo(10, 56);
+        for (let x = 10; x <= 150; x += 4) g.lineTo(x, top(x) + 1);
         for (let x = 150; x >= 10; x -= 4) g.lineTo(x, bot(x));
         g.closePath(); g.save(); g.clip();
-        const toNose = mirror ? 1 : -1;                                                                           // both irises sit toward the nose, white shows on the outer side
-        const sg = g.createRadialGradient(80 + toNose * 14, 52, 14, 80, 52, 84); sg.addColorStop(0, '#dfe0ea'); sg.addColorStop(1, '#bcc0d6');
-        g.fillStyle = sg; g.fillRect(0, 0, 160, 100);                                                              // blue-grey white of the eye
-        const icx = 80 + toNose * EYE.off, icy = 53, ir = EYE.ir;
-        const ig = g.createLinearGradient(0, 14, 0, 92); ig.addColorStop(0, '#150a12'); ig.addColorStop(0.6, irisHex); ig.addColorStop(1, '#4e2a3e');
-        g.fillStyle = ig; g.beginPath(); g.ellipse(icx, icy, ir, ir * 0.94, 0, 0, Math.PI * 2); g.fill();            // big round iris, no separate pupil
-        g.strokeStyle = 'rgba(12,5,10,0.85)'; g.lineWidth = 3; g.beginPath(); g.ellipse(icx, icy, ir, ir * 0.94, 0, 0, Math.PI * 2); g.stroke();   // dark rim
-        g.strokeStyle = 'rgba(226,176,206,0.6)'; g.lineWidth = 5; g.lineCap = 'round';
-        g.beginPath(); if (toNose === -1) g.ellipse(icx, icy, ir * 0.6, ir * 0.57, 0, Math.PI * 0.62, Math.PI * 0.98); else g.ellipse(icx, icy, ir * 0.6, ir * 0.57, 0, Math.PI * 0.02, Math.PI * 0.38); g.stroke();     // soft pink crescent, lower outer side
-        g.fillStyle = 'rgba(255,255,255,0.98)'; g.beginPath(); g.ellipse(icx + toNose * ir * 0.33, icy - ir * 0.5, EYE.hl, EYE.hl * 0.94, 0, 0, Math.PI * 2); g.fill();      // big round catchlight, upper, toward the nose
+        const wg = g.createLinearGradient(0, 18, 0, 84); wg.addColorStop(0, '#d9d2cc'); wg.addColorStop(0.4, '#f6f3ee'); wg.addColorStop(1, '#ece6df');
+        g.fillStyle = wg; g.fillRect(0, 0, 160, 100);                                                               // white of the eye, shaded under the lid
+        const icx = 80 + toNose * EYE.off, icy = 57, ir = EYE.ir;
+        const ig = g.createRadialGradient(icx, icy + 4, ir * 0.15, icx, icy, ir); ig.addColorStop(0, '#9a6236'); ig.addColorStop(0.55, irisHex); ig.addColorStop(1, '#1a0d07');
+        g.fillStyle = ig; g.beginPath(); g.arc(icx, icy, ir, 0, Math.PI * 2); g.fill();                              // warm brown iris, dark rim
+        g.fillStyle = '#0b0604'; g.beginPath(); g.arc(icx, icy, ir * 0.46, 0, Math.PI * 2); g.fill();               // pupil
+        const lid = g.createLinearGradient(0, 18, 0, 50); lid.addColorStop(0, 'rgba(25,12,8,0.5)'); lid.addColorStop(1, 'rgba(25,12,8,0)');
+        g.fillStyle = lid; g.fillRect(0, 0, 160, 100);                                                              // lid shadow over the top of the eye
+        g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(icx + out * ir * 0.32, icy - ir * 0.38, EYE.hl, 0, Math.PI * 2); g.fill();     // main catchlight
+        g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.arc(icx - out * ir * 0.3, icy + ir * 0.4, EYE.hl * 0.4, 0, Math.PI * 2); g.fill();   // small bounce light
         g.restore();
-        const lg = g.createLinearGradient(0, 0, 0, 60); lg.addColorStop(0, 'rgba(170,130,205,0)'); lg.addColorStop(1, 'rgba(170,130,205,0.45)');
-        g.fillStyle = lg; g.beginPath(); for (let x = 10; x <= 150; x += 4) { if (x === 10) g.moveTo(x, top(x) - 16); else g.lineTo(x, top(x) - 16); } for (let x = 150; x >= 10; x -= 4) g.lineTo(x, top(x) + 1); g.closePath(); g.fill();   // faint lavender lid, only above the lash line
-        g.strokeStyle = '#150a0e'; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = EYE.lash;
-        g.beginPath(); for (let x = 10; x <= 150; x += 4) { const y = top(x) + 1; if (x === 10) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();
-        g.strokeStyle = 'rgba(120,70,80,0.5)'; g.lineWidth = 2.2; g.beginPath(); for (let x = 22; x <= 138; x += 4) { const y = bot(x) + 1; if (x === 22) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();
+        g.strokeStyle = '#140a06'; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.lineWidth = EYE.lash; g.beginPath(); for (let x = 12; x <= 148; x += 4) { const y = top(x) + 1; if (x === 12) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();       // upper lash line
+        const ox = out > 0 ? 148 : 12; g.lineWidth = EYE.lash * 1.25; g.beginPath(); g.moveTo(80 + out * 40, top(80 + out * 40) + 1); g.lineTo(ox, top(ox) + 1); g.lineTo(ox + out * 6, top(ox) - 4); g.stroke();   // heavier toward the outer corner, a small flick
+        g.strokeStyle = 'rgba(90,50,35,0.45)'; g.lineWidth = 1.8; g.beginPath(); for (let x = 30; x <= 130; x += 4) { const y = bot(x) + 1.5; if (x === 30) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();   // soft lower lid
         const t = new THREE.CanvasTexture(c); t.anisotropy = maxAniso; 
         return eyeMats[ek] = new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });      // unlit, so the painted colours show exactly
     }
@@ -710,12 +710,12 @@ const Stadium3D = (function () {
         if (browMats[bk]) return browMats[bk];
         const c = canvasOf(160, 48), g = c.getContext('2d');
         const ix = mirror ? 146 : 14, ox = mirror ? 14 : 146, dir = ox > ix ? 1 : -1;
-        const pts = n => { const a = []; for (let i = 0; i <= n; i++) { const t = i / n; a.push([ix + (ox - ix) * t, 30 - 14 * t - 7 * Math.sin(Math.PI * t), thick * (1 - 0.75 * t)]); } return a; };
+        const pts = n => { const a = []; for (let i = 0; i <= n; i++) { const t = i / n; a.push([ix + (ox - ix) * t, 30 - 3 * t - 7 * Math.sin(Math.PI * Math.min(1, t * 1.15)), thick * (t < 0.1 ? 0.8 + t * 2 : 1 - 0.45 * Math.pow((t - 0.1) / 0.9, 1.6))]); } return a; };
         const P = pts(24);
         g.fillStyle = '#' + hex; g.beginPath();
         P.forEach(([x, y, w], i) => { if (i === 0) g.moveTo(x, y - w / 2); else g.lineTo(x, y - w / 2); });
         for (let i = P.length - 1; i >= 0; i--) g.lineTo(P[i][0], P[i][1] + P[i][2] / 2);
-        g.closePath(); g.fill();
+        g.closePath(); g.fill(); g.lineJoin = 'round'; g.strokeStyle = '#' + hex; g.lineWidth = 3; g.stroke();
         const t = new THREE.CanvasTexture(c); t.anisotropy = maxAniso;
         return browMats[bk] = new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     }
@@ -746,7 +746,7 @@ const Stadium3D = (function () {
         const skull = part(geo.head, m.skin, head); skull.scale.set(0.95, 1.1, 1.02);
         const F = {};
         F.nose = blob(m.skin, head, 0.0085, 0.0095, 0.009, 0, -0.02, 0.104);               // nose
-        F.earL = blob(m.skin, head, 0.022, 0.034, 0.02, 0.104, -0.005, 0); F.earR = blob(m.skin, head, 0.022, 0.034, 0.02, -0.104, -0.005, 0); // ears
+        F.earL = blob(m.skin, head, 0.017, 0.029, 0.014, 0.1, -0.006, -0.006); F.earR = blob(m.skin, head, 0.017, 0.029, 0.014, -0.1, -0.006, -0.006); // ears
         F.jaw = blob(m.skin, head, 0.044, 0.03, 0.04, 0, -0.082, 0.03);                  // jaw
         F.scL = blob(m.white, head, 0.0155, 0.0078, 0.008, 0.04, 0.018, 0.097); F.scR = blob(m.white, head, 0.0155, 0.0078, 0.008, -0.04, 0.018, 0.097);   // eye whites (flattened)
         F.irL = blob(m.iris, head, 0.0105, 0.0088, 0.006, 0.04, 0.0165, 0.103); F.irR = blob(m.iris, head, 0.0105, 0.0088, 0.006, -0.04, 0.0165, 0.103);   // iris, half hidden by the lid
@@ -770,7 +770,7 @@ const Stadium3D = (function () {
         // logo on cap front
         const logoC = canvasOf(64, 64), logoT = new THREE.CanvasTexture(logoC);
         const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.07), new THREE.MeshBasicMaterial({ map: logoT, transparent: true }));
-        logo.position.set(0, 0.092, 0.124); logo.rotation.x = -0.3; head.add(logo);
+        logo.position.set(0, 0.088, 0.113); logo.rotation.x = -0.42; head.add(logo);      // sits on the lower, closer-fitting crown
         // face mask for catcher / umpire
         const mask = part(new THREE.TorusGeometry(0.1, 0.012, 6, 16), m.dark, head, false); mask.position.set(0, -0.005, 0.105); mask.visible = false;
 
@@ -820,8 +820,8 @@ const Stadium3D = (function () {
         bg.fillStyle = '#6b1d1d'; bg.fillRect(0, 150, 64, 8);                        // brand band
         m.bat.map = new THREE.CanvasTexture(batC);
         const bat = part(geo.bat, m.bat, holder); holder.visible = false;
-        const chest = part(new THREE.BoxGeometry(0.44, 0.5, 0.26), m.gear, torso); chest.position.set(0, 0.3, 0.02); chest.visible = false;
-        const shinGuardL = part(new THREE.BoxGeometry(0.1, 0.34, 0.09), m.gear, legL.kn, false); shinGuardL.position.set(0, -0.22, 0.07); shinGuardL.visible = false;
+        const chest = part(capsuleGeo(0.28, 0.2, 0.17, 18), m.gear, torso); chest.scale.set(1.12, 1, 0.72); chest.position.set(0, 0.43, 0.035); chest.visible = false;      // rounded protector following the chest
+        const shinGuardL = part(capsuleGeo(0.26, 0.06, 0.05, 12), m.gear, legL.kn, false); shinGuardL.scale.set(1.2, 1, 0.8); shinGuardL.position.set(0, -0.06, 0.045); shinGuardL.visible = false;
         const shinGuardR = shinGuardL.clone(); legR.kn.add(shinGuardR);
         // jersey number plate on the back
         const numC = canvasOf(128, 128), numT = new THREE.CanvasTexture(numC);
@@ -835,6 +835,145 @@ const Stadium3D = (function () {
         return p;
     }
 
+    // ───────── sculpted player (model/player.glb, built by model/build_player.py) ─────────
+    // One rigged mesh for every team's players. The procedural joint groups stay the animation source: every frame their
+    // rotations are copied onto the GLB bones, the old body meshes are hidden, and glove / bat move to the new hands.
+    // Brothers wear the model's own sculpted uniform; every other team gets its colours, and its jersey / pants artwork
+    // through the model's UVs (same layout as the procedural uniform textures), plus cap-logo and back-number decals.
+    const GLB = { tpl: null, info: null, order: null, enabled: true, decal: {} };
+    const GLB_NATIVE = { Brothers: true };
+    const GLB_KINDS = { field: true, pitcher: true, batter: true, runner: true };
+    const GLB_SKIN = new THREE.Color('#EDB48C');
+    function glbPeople() { return actors.fielders ? [...actors.fielders, actors.pitcher, actors.batter, ...actors.extras].filter(Boolean) : []; }
+    function loadPlayerGLB() {
+        if (!THREE.GLTFLoader || !THREE.SkeletonUtils) { console.warn('GLTFLoader / SkeletonUtils missing: keeping the procedural players'); return; }
+        new THREE.GLTFLoader().load('model/player.glb?v=20261125e', g => {
+            const tpl = g.scene; tpl.updateMatrixWorld(true);
+            let sk = null; tpl.traverse(o => { if (o.isSkinnedMesh && !sk) sk = o; });
+            if (!sk) return;
+            const by = {}; sk.skeleton.bones.forEach(b => { by[b.name] = b; });
+            const wq = o => o.getWorldQuaternion(new THREE.Quaternion());     // the template sits at the origin, so world = model space
+            const order = [], visit = b => { order.push(b.name); b.children.forEach(c => { if (c.isBone) visit(c); }); };
+            sk.skeleton.bones.filter(b => !(b.parent && b.parent.isBone)).forEach(visit);
+            const DOWN = new THREE.Vector3(0, -1, 0), info = {};
+            order.forEach(n => {
+                const b = by[n], q0 = wq(b), par = b.parent && b.parent.isBone ? b.parent.name : null;
+                const it = { rest: b.quaternion.clone(), par, parQ: par ? null : wq(b.parent), adj: q0.clone(), pos: b.position.clone() };
+                if (/(Arm|Hand|Leg)$/.test(n)) {      // the procedural rest pose has the limbs hanging straight down; the model is in an A-pose
+                    const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(q0).normalize();
+                    it.adj = new THREE.Quaternion().setFromUnitVectors(dir, DOWN).multiply(q0);
+                }
+                info[n] = it;
+            });
+            // decal anchors for other teams: the cap logo spot and the back-number spot, stored in their bones' space
+            const anchor = (matName, bone, keep, size, facing) => {
+                const c = new THREE.Vector3(), nrm = new THREE.Vector3(); let k = 0;
+                tpl.traverse(o => {
+                    if (!o.isMesh || o.material.name !== matName) return;
+                    const P = o.geometry.attributes.position, N = o.geometry.attributes.normal;
+                    for (let i = 0; i < P.count; i++) { if (!keep(P.getX(i), P.getY(i), P.getZ(i))) continue; c.x += P.getX(i); c.y += P.getY(i); c.z += P.getZ(i); nrm.x += N.getX(i); nrm.y += N.getY(i); nrm.z += N.getZ(i); k++; }
+                });
+                if (!k) return null;
+                c.divideScalar(k); nrm.copy(facing).normalize();      // extruded lettering has normals every way, so the facing is given
+                const o = new THREE.Object3D(); o.position.copy(c).addScaledVector(nrm, 0.006); o.lookAt(o.position.clone().add(nrm)); o.updateMatrix();
+                return { m: new THREE.Matrix4().copy(by[bone].matrixWorld).invert().multiply(o.matrix), bone, size };
+            };
+            GLB.decal.cap = anchor('cap_logo', 'Head', () => true, 0.1, new THREE.Vector3(0, 0.45, 1));
+            GLB.decal.back = anchor('letter', 'Chest', (x, y, z) => z < -0.05, 0.26, new THREE.Vector3(0, 0, -1));
+            GLB.tpl = tpl; GLB.info = info; GLB.order = order;
+            glbPeople().forEach(p => { if (p.wantGLB) { p.wantGLB = false; p.teamKey = ''; } });      // re-dress on the next frame with the model
+        }, undefined, e => console.warn('player.glb failed to load, keeping the procedural players', e));
+    }
+    function buildGLB(p) {
+        const group = THREE.SkeletonUtils.clone(GLB.tpl), bones = {}, mats = {}, meshes = {};
+        const cl = m => mats[m.name] || (mats[m.name] = m.clone());
+        group.traverse(o => {
+            if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material = cl(o.material); (meshes[o.material.name] = meshes[o.material.name] || []).push(o); }
+            if (o.isBone) bones[o.name] = o;
+        });
+        group.visible = false; p.root.add(group);
+        const orig = {}; Object.values(mats).forEach(m => { orig[m.name] = { color: m.color.clone(), map: m.map, rough: m.roughness, metal: m.metalness }; p.allMats.push(m); });
+        const decals = {};
+        [['cap', p.logoT], ['back', p.numT]].forEach(([k, tex]) => {
+            const d = GLB.decal[k]; if (!d) return;
+            const dm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+            const me = new THREE.Mesh(new THREE.PlaneGeometry(d.size, d.size), dm);
+            d.m.decompose(me.position, me.quaternion, me.scale); me.visible = false; bones[d.bone].add(me); decals[k] = me; p.allMats.push(dm);
+        });
+        const map = { Hips: p.hips, Spine: p.torso, Head: p.head,
+            LeftArm: p.armL.sh, LeftForeArm: p.armL.el, LeftHand: p.armL.hand, RightArm: p.armR.sh, RightForeArm: p.armR.el, RightHand: p.armR.hand,
+            LeftUpLeg: p.legL.hp, LeftLeg: p.legL.kn, LeftFoot: p.legL.an, RightUpLeg: p.legR.hp, RightLeg: p.legR.kn, RightFoot: p.legR.an };
+        const mq = {}; GLB.order.forEach(n => { mq[n] = new THREE.Quaternion(); });
+        p.glb = { group, bones, mats, meshes, orig, decals, map, mq, on: false, hidden: new Set() };
+    }
+    // uniform colours / artwork for this team (Brothers keep the model's own sculpted uniform)
+    function glbDress(p, team, opts) {
+        const g = p.glb, M = g.mats, P = p.mats;
+        Object.values(M).forEach(m => { const o = g.orig[m.name]; m.color.copy(o.color); if (m.map !== o.map) { m.map = o.map; m.needsUpdate = true; } m.roughness = o.rough; m.metalness = o.metal; });
+        Object.values(g.meshes).forEach(list => list.forEach(me => { me.visible = true; }));
+        Object.values(g.decals).forEach(d => { d.visible = false; });
+        const show = (name, on) => (g.meshes[name] || []).forEach(me => { me.visible = on; });
+        const col = (name, c) => { if (M[name]) M[name].color.copy(c); };
+        const tex = (name, t) => { if (M[name]) { M[name].color.set(0xffffff); if (M[name].map !== t) { M[name].map = t; M[name].needsUpdate = true; } } };
+        if (!GLB_NATIVE[team.name]) {
+            p.pantsT.wrapS = THREE.RepeatWrapping; p.pantsT.needsUpdate = true;
+            tex('jersey', p.jerseyT); tex('pants', p.pantsT);
+            const jc = P.sleeve.color, pc = new THREE.Color(p._pantsHex || '#f3f3f6'), pipe = new THREE.Color(p._pipe || '#ffffff');
+            ['sleeve', 'jersey_under'].forEach(n => col(n, jc)); col('jersey_seam', jc.clone().multiplyScalar(0.88));
+            ['pants_under', 'pants_cuff', 'belt_loop'].forEach(n => col(n, pc));
+            ['accent', 'placket'].forEach(n => col(n, P.accent.color));
+            col('cap', P.cap.color); col('seam', P.cap.color.clone().multiplyScalar(0.6));
+            col('bill_piping', P.pipe ? P.pipe.color : pipe); col('sock', P.sock.color); col('sock_stripe', pipe);
+            col('belt', P.dark.color); col('shoe', P.shoe.color);
+            show('leg_piping', false); show('letter', false); show('cap_logo', false);      // the team artwork draws its own piping; logo and number come as decals
+            if (g.decals.cap) g.decals.cap.visible = true;
+            if (g.decals.back) g.decals.back.visible = p.num.visible;
+        }
+        if (M.cap) { M.cap.roughness = P.cap.roughness; M.cap.metalness = P.cap.metalness; }      // batting helmet: glossy shell
+        const tone = new THREE.Color(p.skinColor || 0xe0ac84), r = [tone.r / GLB_SKIN.r, tone.g / GLB_SKIN.g, tone.b / GLB_SKIN.b];      // this player's skin tone relative to the model's own
+        ['skin', 'face'].forEach(k => { const m = M[k], b = g.orig[k] && g.orig[k].color; if (m && b) m.color.setRGB(b.r * r[0], b.g * r[1], b.b * r[2]); });
+    }
+    function glbKeep(p, o) {      // meshes that stay visible over the sculpted body: the model itself, glove, bat, contact shadow
+        for (let x = o; x && x !== p.root; x = x.parent) if (x === p.glb.group || x === p.gloveG || x === p.holder) return true;
+        return o.parent === p.root && o !== p.glb.group;
+    }
+    function glbHide(p) { p.root.traverse(o => { if (o.isMesh && o.visible && !glbKeep(p, o)) { o.visible = false; p.glb.hidden.add(o); } }); }      // also run every frame: game code turns some parts back on (the batter's elbow guard)
+    function setGLB(p, on, team, opts) {
+        if (on && !GLB.tpl) { p.wantGLB = true; return; }       // applied once the file arrives
+        if (!on) p.wantGLB = false;
+        if (on && !p.glb) buildGLB(p);
+        if (!p.glb) return;
+        if (on) {
+            if (!p.glb.on) { p.glb.on = true; p.glb.group.visible = true; }
+            glbHide(p); glbDress(p, team, opts || {});
+        } else if (p.glb.on) {
+            p.glb.on = false; p.glb.group.visible = false;
+            p.glb.hidden.forEach(o => { o.visible = true; }); p.glb.hidden.clear();
+            p.armL.hand.position.set(0, -0.285, 0); p.armR.hand.position.set(0, -0.285, 0);
+        }
+    }
+    const _gq = new THREE.Quaternion(), _gw = new THREE.Vector3(), _gp = new THREE.Vector3(), _gd = new THREE.Vector3();
+    function rootQ(o, root, out) { out.identity(); for (let x = o; x && x !== root; x = x.parent) out.premultiply(x.quaternion); return out; }
+    function syncGLB(p) {
+        const g = p.glb, I = GLB.info;
+        glbHide(p);
+        for (const n of GLB.order) {
+            const it = I[n], b = g.bones[n], parQ = it.par ? g.mq[it.par] : it.parQ, src = g.map[n];
+            if (src) { rootQ(src, p.root, g.mq[n]).multiply(it.adj); b.quaternion.copy(_gq.copy(parQ).invert().multiply(g.mq[n])); }
+            else g.mq[n].copy(parQ).multiply(it.rest);
+        }
+        const hb = g.bones.Hips; hb.position.copy(I.Hips.pos); hb.position.y += (p.hips.position.y - HIP_Y) * 0.92;      // crouch (the model's legs are a little shorter)
+        p.root.updateWorldMatrix(true, true);
+        // glove and bat follow the model's hands: move each procedural hand onto the sculpted wrist
+        _gd.set(0, 0, 0);
+        [[p.armL, 'LeftHand'], [p.armR, 'RightHand']].forEach(([arm, bn]) => {
+            g.bones[bn].getWorldPosition(_gw); arm.el.localToWorld(_gp.set(0, -0.285, 0));
+            _gd.add(_gp.sub(_gw).negate().multiplyScalar(0.5));
+            arm.hand.position.copy(arm.el.worldToLocal(_gp.copy(_gw)));
+        });
+        if (p.holder.visible) { p.holder.getWorldPosition(_gw).add(_gd); p.holder.position.copy(p.holder.parent.worldToLocal(_gw)); }
+    }
+
     function setFade(p, a) {
         if (Math.abs(p.fade - a) < 0.005) return;
         p.fade = a;
@@ -846,32 +985,102 @@ const Stadium3D = (function () {
     // ── "fancy" model upgrade (prototype on the pitcher): curved cap with piping, black leather glove, shaded face ──
     // team-specific look (only teams listed here get these colours / wordmark; everyone else keeps their own)
     const FANCY_TEAMS = { Brothers: { cap: '#14224a', ink: '#14224a', trim: '#ffd34a' } };
+    // short hair: a thin shell just outside the skull below the cap, with a natural hairline (replaces the old hair ball, which poked through the skull in ragged patches)
+    function addHair(p) {
+        if (p.F && !p.F.hairShell) { p.F.burnL.visible = p.F.burnR.visible = false; p.F.hair.visible = false;      // the old hair ball fought the skull surface and showed as ragged black patches from the side
+            // short hair: a thin shell just outside the skull, round the back and sides below the cap, down to the nape
+            const hg = new THREE.SphereGeometry(0.108 * 1.03, 48, 18, Math.PI * 1.5 - 2.05, 4.1, 0.85, 1.12), hp = hg.attributes.position, HR = 0.108 * 1.03;
+            for (let i = 0; i < hp.count; i++) {      // natural hairline: lowest at the nape, curving up to above the ears (a flat cut read as a helmet)
+                const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i), a = Math.abs(Math.atan2(x, -z));      // angle from the back of the head
+                const yMin = a <= 1.45 ? -0.046 + 0.046 * (a / 1.45) ** 2 : a <= 1.78 ? -0.032 + 0.032 * Math.max(0, (1.6 - a) / 0.15) : -0.032 + 0.075 * Math.min(1, (a - 1.78) / 0.27);   // nape, then a sideburn in front of the ear, then the temple
+                if (y < yMin) { const k = Math.sqrt(Math.max(0, HR * HR - yMin * yMin)) / Math.max(1e-6, Math.hypot(x, z)); hp.setXYZ(i, x * k, yMin, z * k); }
+            }
+            hg.computeVertexNormals();
+            const hs = new THREE.Mesh(hg, p.mats.hair); hs.scale.set(0.95, 1.1, 1.02); p.head.add(hs); p.F.hairShell = hs; }
+    }
+    let capTex = null;
     function upgradePerson(p, withCap = true) {
         const m = p.mats, head = p.head, capG = p.capG;
         p.fancy = true;
         const ball = (mat, parent, sx, sy, sz, x, y, z) => { const me = new THREE.Mesh(geo.ball, mat); me.scale.set(sx, sy, sz); me.position.set(x, y, z); parent.add(me); return me; };
         if (withCap) {
-        // taller, rounder crown
-        const dome = capG.children[0]; dome.scale.set(1.0, 1.16, 1.08); dome.position.y = 0.03;
-        p.brim.visible = false;
-        // curved visor: bends down at the sides
-        const nu = 20, nv = 5, pos = [], idx = [];
-        const bp = (u, v) => [u * 0.13 * (1 - 0.22 * v), 0.058 - 0.045 * u * u - 0.022 * v, 0.05 + v * 0.118 * (1 - 0.4 * u * u)];
-        for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pos.push(...bp(-1 + 2 * i / nu, j / nv));
-        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-        const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setIndex(idx); bg.computeVertexNormals();
+        // ── structured six-panel baseball cap, built from scratch ──
+        // crown: higher, near-vertical front panels sloping to a lower back, flat-ish top (a superellipse profile, not a ball);
+        // bill: grows out of the crown's front edge, a rounded D shape with a gentle down-curve, thin, with rows of stitching.
+        // Both share one fabric texture: panel seams, eyelets and weave for the crown (left 3/4), stitching for the bill (right 1/4).
+        capG.children[0].visible = false; p.brim.visible = false;
+        const RX = 0.110, RZ = 0.120, YF = 0.052, YB = 0.014, YT = 0.162, PW = 2.6;
+        const yb = ph => YF + (YB - YF) * (1 - Math.cos(ph)) / 2;                         // band line: forehead in front, lower at the back
+        const sOf = t => Math.pow(Math.max(0, 1 - Math.pow(t, PW)), 1 / PW);              // squarish crown profile
+        const zc = t => -0.014 * t * t;                                                   // top sits a little back: upright front, sloping back
+        const crownPt = (ph, t) => { const sc = sOf(t); return [RX * sc * Math.sin(ph), yb(ph) + (YT - yb(ph)) * t, RZ * sc * Math.cos(ph) + zc(t)]; };
+        const NU = 60, NT = 18, cp = [], cu = [], ci = [];
+        for (let k = 0; k <= NT; k++) for (let i = 0; i <= NU; i++) { const ph = -Math.PI + 2 * Math.PI * i / NU, t = k / NT; cp.push(...crownPt(ph, t)); cu.push(0.75 * i / NU, t); }
+        for (let k = 0; k < NT; k++) for (let i = 0; i < NU; i++) { const a = k * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; ci.push(a, b, c, b, d, c); }
+        const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); cg.setIndex(ci); cg.computeVertexNormals();
+        const crown = new THREE.Mesh(cg, m.cap); crown.castShadow = true; capG.add(crown);
+        // bill
+        const A = 1.0, L = 0.084, TH = 0.004, nu = 40, nv = 10;
+        const billPt = (u, v) => {
+            const ph = u * A, b = crownPt(ph, 0), reach = L * Math.pow(Math.cos(u * Math.PI / 2), 0.38);
+            return [b[0] * (1 + 0.07 * v), b[1] + 0.002 - 0.004 * v - 0.014 * v * v - 0.028 * u * u * Math.pow(v, 1.3), b[2] * 0.995 + reach * v];      // pitched down a touch and bending further down toward the tip, as a worn-in bill does
+        };
+        const bpos = [], buv = [], bidx = [], rows = nv + 1, cols = nu + 1;
+        for (let sh = 0; sh < 2; sh++) for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+            const q = billPt(-1 + 2 * i / nu, j / nv); bpos.push(q[0], q[1] - sh * TH, q[2]);
+            if (sh === 0) buv.push(0.76 + 0.23 * i / nu, 0.04 + 0.92 * j / nv); else buv.push(0.755, 0.02);      // underside: plain fabric
+        }
+        const at = (sh, j, i) => sh * rows * cols + j * cols + i;
+        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+            bidx.push(at(0, j, i), at(0, j + 1, i), at(0, j, i + 1), at(0, j, i + 1), at(0, j + 1, i), at(0, j + 1, i + 1));
+            bidx.push(at(1, j, i), at(1, j, i + 1), at(1, j + 1, i), at(1, j, i + 1), at(1, j + 1, i + 1), at(1, j + 1, i));
+        }
+        for (let i = 0; i < nu; i++) bidx.push(at(0, nv, i), at(1, nv, i), at(0, nv, i + 1), at(0, nv, i + 1), at(1, nv, i), at(1, nv, i + 1));      // front edge
+        for (const i of [0, nu]) for (let j = 0; j < nv; j++) bidx.push(at(0, j, i), at(1, j, i), at(0, j + 1, i), at(0, j + 1, i), at(1, j, i), at(1, j + 1, i));      // side edges
+        const bgm = new THREE.BufferGeometry(); bgm.setAttribute('position', new THREE.Float32BufferAttribute(bpos, 3)); bgm.setAttribute('uv', new THREE.Float32BufferAttribute(buv, 2)); bgm.setIndex(bidx); bgm.computeVertexNormals();
         m.cap.side = THREE.DoubleSide;
-        const visor = new THREE.Mesh(bg, m.cap); visor.castShadow = true; capG.add(visor);
-        // piping along the visor edge + a button on top
-        const edge = []; for (let i = 0; i <= nu; i++) edge.push(new THREE.Vector3(...bp(-1 + 2 * i / nu, 1)));
-        const pipe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge), 24, 0.0036, 6, false), m.band); capG.add(pipe);
-        ball(m.band, capG, 0.012, 0.012, 0.012, 0, 0.03 + 0.122 * 1.16 - 0.002, 0);
+        const bill = new THREE.Mesh(bgm, m.cap); bill.castShadow = true; capG.add(bill);
+        const rim = []; for (let i = 0; i <= nu; i++) { const q = billPt(-1 + 2 * i / nu, 1); rim.push(new THREE.Vector3(q[0], q[1] - TH / 2, q[2])); }
+        m.pipe = std(0xffd23a, { roughness: 0.6 }); const rimM = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 64, TH * 0.65, 8, false), m.pipe); capG.add(rimM);      // contrasting piping along the bill edge
+        // button on top
+        ball(m.cap, capG, 0.011, 0.0055, 0.011, 0, YT + 0.001, zc(1));
+        // fabric texture (multiplies the team cap colour): weave, panel seams with twin stitching, eyelets, bill stitching
+        if (!capTex) {
+            const c = canvasOf(1024, 256), g = c.getContext('2d'), R = seeded(11);
+            g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1024, 256);
+            for (let n = 0; n < 9000; n++) { g.fillStyle = `rgba(0,0,0,${0.025 + R() * 0.04})`; g.fillRect(R() * 1024, R() * 256, 2, 1); }      // twill weave
+            for (let y = 0; y < 256; y += 3) { g.fillStyle = 'rgba(0,0,0,0.025)'; g.fillRect(0, y, 1024, 1); }
+            const X = ph => 768 * (ph + Math.PI) / (2 * Math.PI), Yv = t => 256 * (1 - t);
+            for (let k = -3; k <= 3; k++) {      // six panels: seams at 0, ±60°, ±120°, 180°
+                const x = X(k * Math.PI / 3);
+                g.fillStyle = 'rgba(0,0,0,0.42)'; g.fillRect(x - 1.5, 0, 3, 256);                  // the seam
+                g.fillStyle = 'rgba(0,0,0,0.16)'; for (let y = 4; y < 256; y += 7) { g.fillRect(x - 7, y, 1.5, 4); g.fillRect(x + 5.5, y, 1.5, 4); }   // twin stitching
+                const gr = g.createLinearGradient(x - 10, 0, x + 10, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+                g.fillStyle = gr; g.fillRect(x - 10, 0, 20, 256);                                  // slight valley along the seam
+            }
+            for (const ph of [-5, -3, -1, 1, 3, 5].map(n => n * Math.PI / 6)) { const x = X(ph), y = Yv(0.72); g.fillStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI * 2); g.fill(); g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.arc(x, y, 7.5, 0, Math.PI * 2); g.fill(); }   // eyelets
+            g.fillStyle = 'rgba(0,0,0,0.2)'; for (let x = 0; x < 768; x += 6) g.fillRect(x, 248, 3.5, 1.5);      // stitching just above the band
+            for (const cx of [0, 768]) {      // snapback at the back: an arched opening above an adjustable strap with snap holes (the texture wraps at the back seam)
+                g.save(); g.beginPath(); g.rect(0, 0, 768, 256); g.clip();
+                g.fillStyle = 'rgba(0,0,0,0.75)'; g.beginPath(); g.ellipse(cx, 256, 44, 62, 0, Math.PI, 0); g.fill();
+                g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(cx - 58, 226, 116, 30);
+                g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(cx - 58, 224, 116, 2.5); for (let k = -3; k <= 3; k++) { g.beginPath(); g.arc(cx + k * 12, 241, 3.2, 0, Math.PI * 2); g.fill(); }
+                g.restore();
+            }
+            const bx0 = 778, bx1 = 1014;
+            for (let r = 0; r < 7; r++) { const y = 256 * (1 - (0.36 + r * 0.085)); g.fillStyle = 'rgba(0,0,0,0.26)'; for (let x = bx0 + 6; x < bx1 - 6; x += 7) g.fillRect(x, y, 4.5, 1.6); }   // rows of stitching parallel to the bill's edge
+            capTex = new THREE.CanvasTexture(c); capTex.anisotropy = maxAniso;
+        }
+        p.capMap = capTex;
+        // move the cap logo onto the new crown's front panels
+        const lt = 0.44, l0 = crownPt(0, lt), l1 = crownPt(0, lt + 0.02), tilt = Math.atan2(l1[2] - l0[2], l1[1] - l0[1]);
+        head.children.forEach(o => { if (o.material && o.material.map === p.logoT) { o.position.set(0, l0[1], l0[2] + 0.003); o.rotation.set(tilt, 0, 0); o.scale.setScalar(0.92); } });
         }
         // black leather glove
         m.glove.color.set(0x15151a); m.glove.roughness = 0.5;
         // soft facial shading (eye sockets, under the nose, cheeks, chin)
         m.shade = std(0x6b3a22, { transparent: true, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-        if (p.F) { p.F.burnL.visible = p.F.burnR.visible = false; p.F.hair.scale.set(0.1, 0.075, 0.086); }
+        addHair(p);
     }
 
     const UNI = {
@@ -904,6 +1113,7 @@ const Stadium3D = (function () {
         // jersey texture: front lettering, side piping, subtle fabric noise
         {
             const g = p.jerseyC.getContext('2d'), w = 256, h = 256, pipe = U ? U.trim : (lum(c2) > 0.85 ? team.c1 : c2);
+            p._pipe = pipe; p._pantsHex = pantsHex;
             g.fillStyle = jersey; g.fillRect(0, 0, w, h);
             for (let i = 0; i < 700; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.035)'; g.fillRect(Math.random() * w, Math.random() * h, 3, 2); }
             if (!(U && U.noPiping)) { g.fillStyle = pipe; [0.25, 0.75].forEach(f => g.fillRect(f * w - 2.5, 0, 5, h)); }
@@ -979,7 +1189,13 @@ const Stadium3D = (function () {
         p.mats.sock.color.set(U ? U.sock : c2);
         p.mats.cap.color.set(U && U.cap ? U.cap : (p.fancy && FANCY_TEAMS[team.name] && FANCY_TEAMS[team.name].cap) || team.c1);
         p.flap.visible = !!opts.helmet;
-        p.mats.cap.roughness = opts.helmet ? 0.18 : 0.75; p.mats.cap.metalness = opts.helmet ? 0.25 : 0; p.mats.cap.envMapIntensity = opts.helmet ? 1.6 : 0.5;
+        if (p.mats.pipe) {      // bill piping: the team colour that stands out most against the cap (white / black only if nothing else does)
+            const cc = p.mats.cap.color, cand = [team.c1, team.c2, team.c3].filter(Boolean).map(h => new THREE.Color(h));
+            const sc = c => { const d = Math.hypot(c.r - cc.r, c.g - cc.g, c.b - cc.b), mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return d + (mx - mn) * 0.35; };
+            const best = cand.sort((x, y) => sc(y) - sc(x))[0]; if (best) p.mats.pipe.color.copy(best);
+        }
+        p.mats.cap.roughness = opts.helmet ? 0.18 : 0.92; p.mats.cap.metalness = opts.helmet ? 0.25 : 0; p.mats.cap.envMapIntensity = opts.helmet ? 1.6 : 0.3;
+        { const mp = opts.helmet ? null : (p.capMap || null); if (p.mats.cap.map !== mp) { p.mats.cap.map = mp; p.mats.cap.needsUpdate = true; } }      // fabric weave + seams on caps, none on the glossy helmet
         // cap logo
         const g = p.logoC.getContext('2d'); g.clearRect(0, 0, 64, 64);
         const hc = lum(team.c1) > 0.5 ? '#111' : '#fff';
@@ -997,8 +1213,29 @@ const Stadium3D = (function () {
             n.font = 'bold 84px Arial'; n.textAlign = 'center'; n.textBaseline = 'middle'; n.fillText(String(opts.number), 64, 70);
             p.numT.needsUpdate = true; p.num.visible = true;
         } else p.num.visible = false;
+        setGLB(p, !!(GLB.enabled && GLB_KINDS[p.kind]), team, opts);
     }
 
+    const faceMats = {};
+    const SH = { r: 0.1097, p0: Math.PI / 2 - 1.2, pl: 2.4, t0: 0.9, tl: 1.9, W: 256, H: 256 };
+    function faceLayer(sp, ey) {
+        const key = [sp.toFixed(3), ey.toFixed(3), EYE.noseY, EYE.mouthY, EYE.mouthW, EYE.mouthT].join('|');
+        if (faceMats[key]) return faceMats[key];
+        const c = canvasOf(SH.W, SH.H), g = c.getContext('2d');
+        const P = (x, y) => [((Math.PI / 2 + Math.asin(clamp(x / 0.104, -1, 1))) - SH.p0) / SH.pl * SH.W, ((Math.PI / 2 - y / 0.12) - SH.t0) / SH.tl * SH.H];
+        const sx = SH.W / SH.pl / 0.104;
+        const blot = (x, y, rx, ry, col, a) => { const [px, py] = P(x, y); g.save(); g.translate(px, py); g.scale(1, ry / rx); const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx * sx); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx * sx, 0, Math.PI * 2); g.fill(); g.restore(); };
+        const SHD = '120,62,40', BL = '235,120,105', ny = EYE.noseY, my = EYE.mouthY, mw = EYE.mouthW;
+        [1, -1].forEach(s => { blot(s * 0.052, -0.026, 0.022, 0.014, BL, 0.16); blot(s * sp, ey + 0.012, 0.024, 0.012, SHD, 0.12); });     // cheeks, soft socket shade
+        blot(0, ny - 0.01, 0.012, 0.005, SHD, 0.28);                                                                                // under the nose
+        // a gentle closed-mouth smile with a hint of lower lip
+        const a = P(-mw, my + 0.003), m = P(0, my - 0.006), b = P(mw, my + 0.003);
+        g.strokeStyle = 'rgba(105,45,35,0.9)'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo(m[0], m[1], b[0], b[1]); g.stroke();
+        [a, b].forEach((q, i) => { g.lineWidth = 1.6; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(q[0] + (i ? 2.5 : -2.5), q[1] - 2); g.stroke(); });   // tucked corners
+        blot(0, my - 0.012, 0.012, 0.004, SHD, 0.22);                                                                               // shadow under the lower lip
+        const t = new THREE.CanvasTexture(c); t.anisotropy = maxAniso;
+        return faceMats[key] = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    }
     function setFace(p, seed) {
         const F = p.F; if (!F) return;
         const R = seeded(hash(String(seed)) + 7), v = EYE.vary, r = (c, amp) => c + (R() - 0.5) * 2 * amp * v;      // base value +/- a per-person amount
@@ -1009,7 +1246,7 @@ const Stadium3D = (function () {
         [[F.scL, F.irL, F.hiL, F.lidL, F.skL, F.bL, 1], [F.scR, F.irR, F.hiR, F.lidR, F.skR, F.bR, -1]].forEach(([sc, ir, hi, ld, sk, br, sd]) => {
             sc.position.set(sd * sp, ey, 0.097); ir.position.set(sd * sp, ey, 0.103); hi.position.set(sd * sp, ey, 0.109); sk.position.set(sd * sp, ey, 0.1035); ld.position.set(sd * sp, ey, 0.1105); br.position.set(sd * sp, ey, 0.097);
         });
-        const irisCols = ['#1e0f1c', '#1a0e1e', '#261416', '#190d18', '#20112a'], ic = irisCols[Math.floor(R() * irisCols.length)];
+        const irisCols = ['#5a3418', '#4e2c14', '#633a1c', '#472812', '#5c361e'], ic = irisCols[Math.floor(R() * irisCols.length)];
         const bt = Math.max(6, Math.round(r(EYE.browT, 3)));
         [[F.eyeL, 1, false], [F.eyeR, -1, true]].forEach(([e, sd, mir]) => {
             e.material = eyeMat(ic, mir);
@@ -1025,6 +1262,8 @@ const Stadium3D = (function () {
         F.lip.scale.set(r(EYE.mouthW, 0.0025), EYE.mouthT, 0.008); F.lip.position.y = r(EYE.mouthY, 0.003);
         const jw = r(EYE.jawW, 0.07); F.jaw.scale.set(0.044 * jw, r(0.03, 0.002), 0.04);
         F.burnL.visible = F.burnR.visible = false;
+        if (!F.layer) { F.layer = new THREE.Mesh(new THREE.SphereGeometry(SH.r, 40, 32, SH.p0, SH.pl, SH.t0, SH.tl)); F.layer.scale.set(0.95, 1.1, 1.02); p.head.add(F.layer); }
+        F.layer.material = faceLayer(sp, ey); F.lip.visible = false;      // the painted smile replaces the flat lip blob
         p.faceSeed = seed;
     }
     function setSkin(p, name) {
@@ -1123,6 +1362,7 @@ const Stadium3D = (function () {
         const ump = makePerson('ump'); ump.mats.jersey.color.set(0x15181f); ump.mats.accent.color.set(0x15181f); ump.mats.pants.color.set(0x6d717a); ump.mats.sock.color.set(0x111111);
         ump.mats.cap.color.set(0x15181f); ump.mask.visible = true; ump.chest.visible = true; ump.root.position.set(0.0, 0, 2.05); ump.root.rotation.y = Math.PI; actors.umpire = ump;
         ump.logoC.getContext('2d').clearRect(0, 0, 64, 64);
+        addHair(cat); addHair(ump);
 
         const wrap = new THREE.Group(); scene.add(wrap); actors.batterWrap = wrap;
         const bt = makePerson('batter'); upgradePerson(bt, false); scene.remove(bt.root); wrap.add(bt.root);
@@ -1651,10 +1891,12 @@ const Stadium3D = (function () {
     // ── fielders ────────────────────────────────────────
     function runPose(P, ph, amp) {
         const s = Math.sin(ph), c = Math.cos(ph);
-        P.torsoX = 0.2 * amp; P.hipL = 0.85 * s * amp + 0.1; P.hipR = -0.85 * s * amp + 0.1;
-        P.kneeL = 0.3 + 0.9 * Math.max(0, c) * amp; P.kneeR = 0.3 + 0.9 * Math.max(0, -c) * amp;
-        P.armL = -0.9 * s * amp; P.armR = 0.9 * s * amp; P.elbL = 1.2; P.elbR = 1.2;
-        P.crouch = 0.04 * amp; P.absL = 0.12; P.absR = 0.12;
+        // sprint: forward lean, high knee drive on the recovery leg, arms pumping from the shoulder with ~90° elbows, a little bounce and counter-twist
+        P.torsoX = 0.3 * amp; P.torsoY = -0.12 * s * amp; P.headX = -0.15 * amp;
+        P.hipL = 1.0 * s * amp + 0.15; P.hipR = -1.0 * s * amp + 0.15;
+        P.kneeL = 0.25 + 1.25 * Math.max(0, c) * amp; P.kneeR = 0.25 + 1.25 * Math.max(0, -c) * amp;
+        P.armL = -1.15 * s * amp + 0.1; P.armR = 1.15 * s * amp + 0.1; P.elbL = 1.45 + 0.25 * s * amp; P.elbR = 1.45 - 0.25 * s * amp;
+        P.crouch = (0.05 + 0.035 * Math.abs(Math.cos(ph))) * amp; P.absL = 0.14; P.absR = 0.14;
         return P;
     }
 
@@ -1720,7 +1962,14 @@ const Stadium3D = (function () {
             // drift back home
             const dx = f.home.x - f.cur.x, dz = f.home.z - f.cur.z, d = Math.hypot(dx, dz);
             if (d > 0.05) { const st = Math.min(d, 0.22 * df); f.cur.x += dx / d * st; f.cur.z += dz / d * st; f.root.position.x = f.cur.x; f.root.position.z = f.cur.z; faceToward(f, f.home.x, f.home.z); f.phase += 0.5 * df; applyPose(f, runPose({}, f.phase, 0.9)); }
-            else { faceToward(f, 0, 0); f.phase += 0.03 * df; const P = Object.assign({}, P_FIELD); P.crouch += Math.sin(f.phase + i) * 0.015; applyPose(f, P); }
+            else {
+                faceToward(f, 0, 0); f.phase += 0.03 * df; const P = Object.assign({}, P_FIELD); P.crouch += Math.sin(f.phase + i) * 0.015;
+                // ready creep: as the pitch is on its way, every fielder sinks into an athletic crouch, weight forward, glove out
+                const tgtR = (G.phase === info.PH.BATTING || G.phase === info.PH.BALL_FLIGHT || G.phase === info.PH.POWER_GAUGE || (G.phase === info.PH.WAIT_PITCH && G.phaseTimer < 18)) && f.pos !== 'C' ? 1 : 0;
+                f.ready = (f.ready || 0) + (tgtR - (f.ready || 0)) * Math.min(1, 0.18 * df); const k = f.ready;
+                if (k > 0.01) { P.crouch += 0.12 * k; P.torsoX += 0.18 * k; P.kneeL += 0.35 * k; P.kneeR += 0.35 * k; P.hipL += 0.25 * k; P.hipR += 0.25 * k; P.spreadL += 0.08 * k; P.spreadR += 0.08 * k; P.armL += 0.25 * k; P.armR += 0.15 * k; }
+                applyPose(f, P);
+            }
             f.root.visible = true;
         });
     }
@@ -1964,7 +2213,7 @@ const Stadium3D = (function () {
             const total = 4 * 45;
             const objs = S.runnerObjs.filter(Boolean);
             objs.forEach(o => { const from = o.slot + 1; o.path = []; for (let b = from + 1; b <= 4; b++) o.path.push(BASES[b % 4]); o.arrived = false; o.leaving = true; o.fast = true; });
-            const bt = spawn(0, 2); if (bt) { bt.path = [BASES[1], BASES[2], BASES[3], BASES[0]]; bt.arrived = false; bt.leaving = true; bt.fast = true; }
+            const bt = spawn(0, 2); if (bt) { bt.path = [BASES[1], BASES[2], BASES[3], BASES[0]]; bt.arrived = false; bt.leaving = true; bt.fast = true; } S.hrBatter = bt;
             S.runnerObjs = [null, null, null];
         }
         if (!phaseHR) S.hrHandled = false;
@@ -2018,7 +2267,7 @@ const Stadium3D = (function () {
         if (pc && (G.phase === PH.RESULT || G.phase === PH.BATTING)) tgt = pc;
         else if (G.phase === PH.HR_RUN || (fl && fl.type === 'HR' && G.phase === PH.RESULT)) {
             if (fl && G.frame - fl.t0 < fl.dur * 0.62) tgt = followCam(fl, G);
-            else tgt = HRCAM;
+            else tgt = (G.phase === PH.HR_RUN && trotCam()) || HRCAM;      // broadcast style: once the ball is gone, follow the hitter on his trot
         } else if (flying && G.phase === PH.RESULT) tgt = followCam(fl, G);
         else if (G.phase === PH.RESULT && (G.resSub === 'HIT' || G.resSub === '2 BASE HIT' || G.resSub === '3 BASE HIT' || G.resSub === 'OUT' || G.resSub === 'WALK')) tgt = flying ? followCam(fl, G) : (G.resSub === 'WALK' ? BAT_CAM : WIDE);
         else if (G.phase === PH.STEAL) tgt = stealCam(G);
@@ -2026,6 +2275,16 @@ const Stadium3D = (function () {
         else if (G.phase === PH.INNING_START) tgt = WIDE;
         else tgt = info.pitchView ? PITCH_CAM : BAT_CAM;
         return tgt;
+    }
+    // home-run trot: a low tele shot from the infield side, slightly ahead of the hitter, as on TV
+    const TROT_CAM = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, shift: 0 };
+    function trotCam() {
+        const b = S.hrBatter; if (!b || !b.root || !b.root.visible) return null;
+        const p = b.root.position;
+        TROT_CAM.look.set(p.x, 1.2, p.z);
+        TROT_CAM.pos.set(0, 5.2, -BASE - 2);      // from the middle of the diamond, above the pitcher's head: a long lens swinging round with him, the stands behind
+        const d = Math.hypot(p.x - TROT_CAM.pos.x, p.z - TROT_CAM.pos.z); TROT_CAM.fov = clamp(8 + d * 0.9, 16, 30);
+        return TROT_CAM;
     }
     const STEAL_CAM = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 38, shift: 0 };
     function stealCam(G) {
@@ -2110,7 +2369,7 @@ const Stadium3D = (function () {
     function updateCamera(G, info, dt) {
         if (S.dbgCam) { applyCamera(camera, S.dbgCam); S.nearBat = false; S.nearPitch = false; return; }
         const tgt = cameraTarget(G, info);
-        const k = tgt === BAT_CAM ? 5.5 : (tgt === PITCH_CAM ? 4 : tgt === FOLLOW ? 7 : (tgt === STEAL_CAM ? 5 : (tgt === UMP_CAM ? 11 : (tgt === NICE_CAM || tgt === DP_CAM ? 6 : 3.2))));
+        const k = tgt === TROT_CAM ? 9 : tgt === BAT_CAM ? 5.5 : (tgt === PITCH_CAM ? 4 : tgt === FOLLOW ? 7 : (tgt === STEAL_CAM ? 5 : (tgt === UMP_CAM ? 11 : (tgt === NICE_CAM || tgt === DP_CAM ? 6 : 3.2))));
         camS.pos.x = damp(camS.pos.x, tgt.pos.x, k, dt); camS.pos.y = damp(camS.pos.y, tgt.pos.y, k, dt); camS.pos.z = damp(camS.pos.z, tgt.pos.z, k, dt);
         camS.look.x = damp(camS.look.x, tgt.look.x, k * 1.2, dt); camS.look.y = damp(camS.look.y, tgt.look.y, k * 1.2, dt); camS.look.z = damp(camS.look.z, tgt.look.z, k * 1.2, dt);
         camS.fov = damp(camS.fov, tgt.fov, k, dt); camS.shift = damp(camS.shift, tgt.shift, k, dt);
@@ -2147,7 +2406,7 @@ const Stadium3D = (function () {
             camera = new THREE.PerspectiveCamera(30, 4 / 3, 0.2, 700);
             zoneCam = new THREE.PerspectiveCamera(30, 4 / 3, 0.2, 700);
             pitchZoneCam = new THREE.PerspectiveCamera(5, 4 / 3, 0.2, 700);
-            CUR = { id: PARK.id, team: '', time: 'day' }; buildStadium(null); buildActors();
+            CUR = { id: PARK.id, team: '', time: 'day' }; buildStadium(null); buildActors(); loadPlayerGLB();
             api.ok = true;
             api.debug = { scene, camera, renderer, S, actors };
         } catch (e) { console.error('Stadium3D init failed', e); api.ok = false; }
@@ -2190,7 +2449,7 @@ const Stadium3D = (function () {
     };
     // a stand-alone head-and-shoulders preview on its own canvas (used by the face tuning panel on the team-select screen)
     const previews = [];
-    api.facePreview = function (cvs, team) {
+    api.facePreview = function (cvs, team, yaw, dist) {
         if (!api.ok) return null;
         const w = cvs.clientWidth || 240, h = cvs.clientHeight || 240;
         const rd = new THREE.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true });
@@ -2200,9 +2459,10 @@ const Stadium3D = (function () {
         sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.9)); const dl = new THREE.DirectionalLight(0xffffff, 0.9); dl.position.set(1.5, 2.5, 3); sc.add(dl);
         const p = makePerson('pitcher'); scene.remove(p.root); sc.add(p.root); upgradePerson(p);
         p.faceSeed = null; setSkin(p, 'preview'); if (team) dressTeam(p, team, true, {});
+        if (yaw) p.root.rotation.y = yaw;
         p.root.updateMatrixWorld(true);
         const hv = new THREE.Vector3(); p.head.getWorldPosition(hv);
-        const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 10); cam.position.set(hv.x, hv.y + 0.02, hv.z + 0.85); cam.lookAt(hv.x, hv.y - 0.02, hv.z);
+        const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 10); const D = dist || 0.85; cam.position.set(hv.x, hv.y + 0.02 + (D - 0.85) * 0.1, hv.z + D); cam.lookAt(hv.x, hv.y - 0.02 + (D - 0.85) * 0.12, hv.z);
         const o = {
             render() { rd.render(sc, cam); },
             refresh() { setSkin(p, 'preview'); setFace(p, 'preview'); },
@@ -2217,6 +2477,7 @@ const Stadium3D = (function () {
         all.forEach(p => { if (p && p.F) { const sd = p.faceSeed != null ? p.faceSeed : ''; setSkin(p, sd); setFace(p, sd); } });
         previews.forEach(o => o.refresh());
     };
+    api._glb = function (on) { GLB.enabled = !!on; glbPeople().forEach(p => { p.teamKey = ''; }); };      // test hook: sculpted players on / off
     api.debugCam = function (pos, look, fov) { S.dbgCam = pos ? { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), fov: fov || 30, shift: 0 } : null; };
     api.pitchPoint = (G, t) => { const o = new THREE.Vector3(); pitchWorld(G, t, o); return [+o.x.toFixed(2), +o.y.toFixed(2), +o.z.toFixed(2)]; };
     api.resize = resize;
@@ -2296,6 +2557,7 @@ const Stadium3D = (function () {
             mitt.position.set(S.mitt.x, S.mitt.y, 0.3); mitt.scale.setScalar(1 + pop * 0.12);
             mitt.rotation.set(0.1, 0, Math.sin(G.frame * 0.05) * 0.04);
         }
+        glbPeople().forEach(p => { if (p.glb && p.glb.on && p.root.visible) syncGLB(p); });
         renderVideoBoard(info);
         renderer.render(scene, camera);
     };

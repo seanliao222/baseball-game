@@ -365,8 +365,10 @@
         </div>
     </div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
     <script src="parks.js?v=20261115a"></script>
-    <script src="stadium3d.js?v=20261104g"></script>
+    <script src="stadium3d.js?v=20261125e"></script>
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
     <script>
@@ -2556,17 +2558,41 @@
                         o.start(c.currentTime); o.stop(c.currentTime + 0.3);
                     });
                 },
-                crack() {
+                crack(q) {      // q = contact quality 0..1 (undefined = generic): sweet spot rings high and clean, a jammed / off-the-end ball is a dull thud
                     play(c => {
-                        const buf = c.createBuffer(1, c.sampleRate * 0.15, c.sampleRate);
-                        const d = buf.getChannelData(0);
-                        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-                        const src = c.createBufferSource(), g = c.createGain();
-                        const filt = c.createBiquadFilter();
-                        filt.type = 'bandpass'; filt.frequency.value = 2200; filt.Q.value = 0.8;
+                        const t = c.currentTime, Q = q == null ? 0.6 : q, sweet = Q > 0.78, weak = Q < 0.33;
+                        const len = c.sampleRate * (sweet ? 0.2 : 0.14), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+                        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, sweet ? 3 : 2);
+                        const src = c.createBufferSource(), g = c.createGain(), filt = c.createBiquadFilter();
+                        filt.type = 'bandpass'; filt.frequency.value = weak ? 900 : sweet ? 3000 : 2200; filt.Q.value = sweet ? 1.4 : 0.8;
                         src.buffer = buf; src.connect(filt); filt.connect(g); g.connect(c.destination);
-                        env(g, c.currentTime, 0.9, 0, 0.3, 0.12);
-                        src.start(c.currentTime);
+                        env(g, t, weak ? 0.55 : sweet ? 1.0 : 0.85, 0, weak ? 0.15 : 0.3, sweet ? 0.18 : 0.12); src.start(t);
+                        // body of the hit: a short low thump (the wood), stronger and lower on a squared-up ball
+                        const o = c.createOscillator(), og = c.createGain(); o.type = 'sine';
+                        o.frequency.setValueAtTime(weak ? 140 : sweet ? 210 : 180, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.12);
+                        o.connect(og); og.connect(c.destination); env(og, t, weak ? 0.35 : sweet ? 0.5 : 0.3, 0, 0.1, 0.1); o.start(t); o.stop(t + 0.3);
+                        if (sweet) {      // the ringing "ping" of a barrelled ball
+                            const o2 = c.createOscillator(), g2 = c.createGain(); o2.type = 'triangle'; o2.frequency.setValueAtTime(1550, t);
+                            o2.connect(g2); g2.connect(c.destination); env(g2, t, 0.12, 0.02, 0.05, 0.25); o2.start(t); o2.stop(t + 0.4);
+                        }
+                    });
+                },
+                whiff() {      // swing and miss: air whoosh of the bat
+                    play(c => {
+                        const t = c.currentTime, len = c.sampleRate * 0.28, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+                        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(i / len * Math.PI);
+                        const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+                        f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(1800, t + 0.22);
+                        src.buffer = buf; src.connect(f); f.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.32, t); src.start(t);
+                    });
+                },
+                mitt() {      // the ball popping into the catcher's glove
+                    play(c => {
+                        const t = c.currentTime, len = c.sampleRate * 0.08, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+                        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+                        const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+                        f.type = 'lowpass'; f.frequency.value = 1300; src.buffer = buf; src.connect(f); f.connect(g); g.connect(c.destination);
+                        env(g, t, 0.75, 0, 0.2, 0.05); src.start(t);
                     });
                 },
                 homerun() {
@@ -2642,11 +2668,12 @@
                         });
                     });
                 },
-                crowd() {
+                crowd(level) {      // level 0..1: a single gets a murmur and short cheer, a home run the full roar
+                    const L = level == null ? 1 : level;
                     play(c => {
                         // Three layered noise bands simulating crowd roar
-                        [[400, 0.38, 0], [1100, 0.22, 0.12], [2600, 0.10, 0.22]].forEach(([freq, vol, delay]) => {
-                            const len = c.sampleRate * 2.4;
+                        [[400, 0.38, 0], [1100, 0.22, 0.12], [2600, 0.10, 0.22]].forEach(([freq, vol0, delay]) => {
+                            const vol = vol0 * (0.35 + 0.65 * L), dur = 1.2 + 1.2 * L, len = c.sampleRate * dur;
                             const buf = c.createBuffer(1, len, c.sampleRate);
                             const d = buf.getChannelData(0);
                             for (let i = 0; i < len; i++)
@@ -2657,8 +2684,8 @@
                             const t0 = c.currentTime + delay;
                             g.gain.setValueAtTime(0, t0);
                             g.gain.linearRampToValueAtTime(vol, t0 + 0.3);
-                            g.gain.linearRampToValueAtTime(vol * 0.75, t0 + 1.2);
-                            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.4);
+                            g.gain.linearRampToValueAtTime(vol * 0.75, t0 + dur * 0.5);
+                            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
                             src.start(t0);
                         });
                     });
@@ -2939,7 +2966,7 @@
             const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
             let unlocked = false; try { unlocked = localStorage.getItem('bb_face_ok') === PW_HASH; } catch (e) { }
             // saved values from an earlier session
-            try { const sv = JSON.parse(localStorage.getItem('bb_face_cfg') || 'null'); if (sv) { let n = 0; const iv = setInterval(() => { if (S3D.ok) { Object.assign(S3D.eye, sv); S3D.rebuildEyes(); clearInterval(iv); } else if (++n > 40) clearInterval(iv); }, 250); } } catch (e) { }
+            try { const sv = JSON.parse(localStorage.getItem('bb_face_cfg3') || 'null'); if (sv) { let n = 0; const iv = setInterval(() => { if (S3D.ok) { Object.assign(S3D.eye, sv); S3D.rebuildEyes(); clearInterval(iv); } else if (++n > 40) clearInterval(iv); }, 250); } } catch (e) { }
             let box = null, prv = null, raf = 0;
             function closeBox() { if (raf) cancelAnimationFrame(raf); raf = 0; if (prv) { try { prv.dispose(); } catch (e) { } prv = null; } if (box) { box.remove(); box = null; } }
             function build() {
@@ -2958,14 +2985,14 @@
                     const lb = document.createElement('span'); lb.style.cssText = 'width:112px'; lb.textContent = label;
                     const inp = document.createElement('input'); inp.type = 'range'; inp.min = lo; inp.max = hi; inp.step = st; inp.value = S3D.eye[k]; inp.style.cssText = 'flex:1;min-width:0';
                     const val = document.createElement('span'); val.style.cssText = 'width:46px;text-align:right'; val.textContent = inp.value;
-                    inp.addEventListener('input', () => { S3D.eye[k] = parseFloat(inp.value); val.textContent = inp.value; S3D.rebuildEyes(); try { localStorage.setItem('bb_face_cfg', JSON.stringify(S3D.eye)); } catch (e) { } });
+                    inp.addEventListener('input', () => { S3D.eye[k] = parseFloat(inp.value); val.textContent = inp.value; S3D.rebuildEyes(); try { localStorage.setItem('bb_face_cfg3', JSON.stringify(S3D.eye)); } catch (e) { } });
                     row.append(lb, inp, val); box.appendChild(row);
                 });
                 const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:6px;margin-top:8px';
                 const mk = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'flex:1;padding:4px;border-radius:6px;border:0;background:#2a6bd6;color:#fff;cursor:pointer'; b.onclick = f; return b; };
                 const out = document.createElement('div'); out.style.cssText = 'margin-top:6px;word-break:break-all;color:#9fe3a2';
                 bar.append(mk('顯示數值', () => { out.textContent = JSON.stringify(S3D.eye); }),
-                    mk('重設', () => { Object.assign(S3D.eye, DEF); S3D.rebuildEyes(); try { localStorage.removeItem('bb_face_cfg'); } catch (e) { } closeBox(); build(); }));
+                    mk('重設', () => { Object.assign(S3D.eye, DEF); S3D.rebuildEyes(); try { localStorage.removeItem('bb_face_cfg3'); } catch (e) { } closeBox(); build(); }));
                 box.append(bar, out);
             }
             document.addEventListener('keydown', e => { if (e.code === 'F2' && unlocked) { e.preventDefault(); if (box) closeBox(); else if (S3D.ok) build(); } });
@@ -3469,7 +3496,7 @@
 
         // ── bunting: the batter squares around and pushes the ball into the infield ──
         function resolveBunt(phVal, cx, cy) {
-            G.bunt = false; G.buntFrame = G.frame; SFX.crack();
+            G.bunt = false; G.buntFrame = G.frame; SFX.crack(0.3);
             const batter = getBatter(), _pt = getPitcher();
             const timing = clamp(1 - Math.abs(phVal - 0.50) * 1.2, 0, 1);
             const dist = Math.hypot(cx - G._actualAimX, cy - G._actualAimY), contact = clamp(1 - dist / (1.6 + batter.con / 100), 0, 1);
@@ -3531,7 +3558,6 @@
         function resolveSwing(phVal, cx, cy) {
             if (G.bunt) return resolveBunt(phVal, cx, cy);
             G.batSwingFrame = G.frame;
-            SFX.crack();
             const timingDist = Math.abs(phVal - 0.50);
             const timingScore = clamp(1 - timingDist * 1.4, 0, 1);
             const batter = getBatter();
@@ -3587,6 +3613,10 @@
               // a great defensive play: robbing a hard-hit ball far more often than a routine one
               G.nicePlay = type === 'OUT' && kind !== 'pop' && Math.random() < (quality >= 0.55 ? 0.5 : 0.12);
               G.dpPlay = false; }
+            if (type === 'MISS') SFX.whiff(); else SFX.crack(type === 'HR' ? 1 : quality);
+            // hit-stop: freeze the action for a few frames at contact so the impact registers (longer the harder it was hit)
+            if (type !== 'MISS') G.hitStop = type === 'HR' ? 9 : type === 'FOUL' ? 2 : quality > 0.78 ? 6 : quality > 0.55 ? 4 : 3;
+            if (type === '1B' || type === '2B' || type === '3B') setTimeout(() => SFX.crowd(type === '1B' ? 0.25 : type === '2B' ? 0.5 : 0.7), 180);
             if (type === 'HR' || type === '1B' || type === '2B' || type === '3B' || type === 'OUT' || type === 'FOUL') {
                 G.hitEffectFrame = G.frame;
                 G.hitType = type;
@@ -3699,7 +3729,7 @@
             const inZone = isStrikePos(G._actualAimX, G._actualAimY);
             if (inZone) {
                 G.strikes++;
-                SFX.strike();
+                SFX.mitt(); SFX.strike();
                 if (G.strikes >= 3) { applyPlay('K'); } else { const h = hnrGo(); showRes('好球！' + (h ? '　' + h.txt : ''), 'STRIKE', '#FF8844', !!(h && h.end)); G._continueAtBat = true; }
             } else {
                 const ax = G._actualAimX, ay = G._actualAimY, far = Math.max(Math.abs(ax), Math.abs(ay));
@@ -3711,7 +3741,7 @@
                     showRes(runs ? '暴投！跑者進壘，得分' : '暴投！跑者進壘', 'BALL', '#4488FF', false); G._continueAtBat = true; return;
                 }
                 G.balls++;
-                SFX.ball();
+                SFX.mitt(); SFX.ball();
                 if (G.balls >= 4) { applyPlay('BB'); } else { const h = hnrGo(); showRes('壞球' + (h ? '　' + h.txt : ''), 'BALL', '#4488FF', !!(h && h.end)); G._continueAtBat = true; }
             }
         }
@@ -6621,7 +6651,7 @@
             if (MP.active && !MP.isHost) {
                 render(); joyGuestStep();
             } else {
-                for (let i = 0; i < steps; i++) update();
+                for (let i = 0; i < steps; i++) { if (G.hitStop > 0) { G.hitStop--; continue; } update(); }
                 render();
                 if (MP.active && MP.isHost && steps) mpBroadcastState();
             }
