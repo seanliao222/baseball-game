@@ -179,23 +179,23 @@ def ring_ball(name, c, R, axis, zones, NS=36):
 # ---------------------------------------------------------------- body (one skin mesh)
 J = {  # name: (pos, radius)   +x is the character's left, character faces -y
     'pelvis': ((0, 0.005, 0.97), (0.135, 0.105)),
-    'waist': ((0, 0.0, 1.08), (0.126, 0.1)),
-    'chest': ((0, -0.008, 1.24), (0.166, 0.116)),
-    'upchest': ((0, 0.0, 1.37), (0.164, 0.102)),
-    'neckb': ((0, 0.01, 1.475), (0.074, 0.07)),
-    'neckt': ((0, 0.018, 1.575), (0.062, 0.06)),
+    'waist': ((0, 0.0, 1.08), (0.13, 0.104)),
+    'chest': ((0, -0.01, 1.24), (0.168, 0.128)),
+    'upchest': ((0, 0.0, 1.37), (0.168, 0.112)),
+    'neckb': ((0, 0.012, 1.475), (0.084, 0.078)),
+    'neckt': ((0, 0.02, 1.575), (0.07, 0.066)),
 }
 SIDE = {
-    'shoulder': ((0.19, 0.006, 1.405), 0.072),
-    'bicep': ((0.24, 0.004, 1.31), 0.068),
-    'elbow': ((0.30, 0.008, 1.19), 0.053),
-    'forearm': ((0.35, -0.004, 1.105), 0.056),
-    'wrist': ((0.405, -0.016, 1.005), 0.037),
+    'shoulder': ((0.19, 0.006, 1.405), 0.082),
+    'bicep': ((0.24, 0.004, 1.31), 0.076),
+    'elbow': ((0.30, 0.008, 1.19), 0.057),
+    'forearm': ((0.35, -0.004, 1.105), 0.063),
+    'wrist': ((0.405, -0.016, 1.005), 0.04),
     'palm': ((0.43, -0.022, 0.95), 0.051),
     'hip': ((0.088, 0.0, 0.925), 0.092),
-    'thigh': ((0.097, -0.006, 0.74), 0.089),
+    'thigh': ((0.097, -0.006, 0.74), 0.094),
     'knee': ((0.104, -0.012, 0.525), 0.059),
-    'calf': ((0.105, 0.012, 0.41), 0.064),
+    'calf': ((0.105, 0.012, 0.41), 0.068),
     'shin': ((0.105, 0.004, 0.23), 0.046),
     'ankle': ((0.105, 0.0, 0.095), 0.035),
     'foot': ((0.106, -0.07, 0.042), 0.034),
@@ -241,13 +241,14 @@ for v in body.data.vertices:
         w = min(1, (1.0 - z) / 0.05)
         p.x = sg * (0.437 + (ax - 0.437) * (1 - 0.42 * w))
     # pecs, upper back, deltoids, glutes, calves, shoulder blades
-    p.y -= 0.016 * g3(q, (0.07, -0.1, 1.29), (0.07, 0.06, 0.06))
+    p.y -= 0.022 * g3(q, (0.075, -0.11, 1.3), (0.075, 0.06, 0.065))
     p.y += 0.012 * g3(q, (0.08, 0.09, 1.33), (0.07, 0.05, 0.08))
-    p.x += sg * 0.012 * g3(q, (0.2, 0.0, 1.39), (0.05, 0.08, 0.05))
+    p.x += sg * 0.016 * g3(q, (0.2, 0.0, 1.39), (0.05, 0.08, 0.05))
+    p.z += 0.012 * g3(q, (0.2, 0.0, 1.42), (0.05, 0.08, 0.04))
     p.y += 0.022 * g3(q, (0.075, 0.1, 0.9), (0.07, 0.05, 0.07))
     p.y += 0.016 * g3(q, (0.105, 0.06, 0.39), (0.05, 0.05, 0.08))
     # trapezius slope from neck to shoulder
-    p.z += 0.02 * g3(q, (0.1, 0.01, 1.43), (0.05, 0.06, 0.03))
+    p.z += 0.032 * g3(q, (0.11, 0.015, 1.44), (0.06, 0.07, 0.035))
     # narrow the waist a little from the sides
     p.x -= sg * 0.012 * g3(q, (0.12, 0.0, 1.1), (0.04, 0.2, 0.06))
     v.co = p
@@ -575,7 +576,7 @@ def smooth_boundary(ob, iters=12):
     bm.to_mesh(ob.data); bm.free()
 LOOPS = {}
 # navy compression undersleeve as its own thin shell, so its hem is a clean curve above the elbow
-under = cut_shell('Under', lambda c: abs(c.x) > 0.17 and c.z > 1.05 and 0.3 < arm_t(c) < 0.95, lambda p: 0.0035, NAVY, 0.003)
+under = cut_shell('Under', lambda c: abs(c.x) > 0.17 and c.z > 1.05 and 0.42 < arm_t(c) < 0.95, lambda p: 0.0035, NAVY, 0.003)
 iY, iW = add_mat(body, YELLOW), add_mat(body, WHITE)
 for f in body.data.polygons:
     c = f.center
@@ -823,7 +824,7 @@ def setup_render():
         try: scn.view_settings.view_transform = vt; break
         except Exception: pass
 
-def render(name, yaw, ortho=2.1, target=(0, 0, 0.99), dist=6, lens_ortho=True):
+def render(name, yaw, ortho=2.3, target=(0, 0, 1.07), dist=6, lens_ortho=True):
     cam = bpy.data.objects.get('Cam')
     if not cam:
         cam = new_obj('Cam', bpy.data.cameras.new('Cam')); scn.camera = cam
@@ -861,11 +862,20 @@ for o in [o for o in scn.objects if o.type == 'MESH']:
 for f in body.data.polygons:
     c = f.center
     if f.material_index == iN and abs(c.x) > 0.17 and c.z > 0.9 and arm_t(c) > 0.72: f.material_index = 0
+# taller build: stretch legs and torso, the head keeps its size and just moves up
+Z1, Z2, KL, KT = 0.97, 1.585, 1.1, 1.06
+def tallz(z):
+    if z <= Z1: return z * KL
+    if z <= Z2: return Z1 * KL + (z - Z1) * KT
+    return Z1 * KL + (Z2 - Z1) * KT + (z - Z2)
+for o in scn.objects:
+    if o.type == 'MESH':
+        for v in o.data.vertices: v.co.z = tallz(v.co.z)
 arm_data = bpy.data.armatures.new('Rig'); rig = new_obj('Rig', arm_data)
 select_only(rig); bpy.ops.object.mode_set(mode='EDIT')
 EB = arm_data.edit_bones
 def bone(name, h, t, parent=None, connect=False):
-    b = EB.new(name); b.head = h; b.tail = t
+    b = EB.new(name); b.head = (h[0], h[1], tallz(h[2])); b.tail = (t[0], t[1], tallz(t[2]))
     if parent: b.parent = EB[parent]; b.use_connect = connect
     return b
 bone('Hips', (0, 0.0, 0.95), (0, 0.0, 1.08))
@@ -878,7 +888,10 @@ for s_, sg in (('Left', 1), ('Right', -1)):
     bone(s_ + 'Shoulder', (0.03 * sg, 0.0, 1.405), P('shoulder'), 'Chest')
     bone(s_ + 'Arm', P('shoulder'), P('elbow'), s_ + 'Shoulder', True)
     bone(s_ + 'ForeArm', P('elbow'), P('wrist'), s_ + 'Arm', True)
-    bone(s_ + 'Hand', P('wrist'), (0.442 * sg, -0.022, 0.86), s_ + 'ForeArm', True)
+    bone(s_ + 'Hand', P('wrist'), (0.44 * sg, -0.024, 0.912), s_ + 'ForeArm', True)
+    bone(s_ + 'Fingers', (0.44 * sg, -0.024, 0.912), (0.446 * sg, -0.024, 0.868), s_ + 'Hand', True)   # two finger joints: they wrap the bat in the game
+    bone(s_ + 'FingersTip', (0.446 * sg, -0.024, 0.868), (0.441 * sg, -0.025, 0.826), s_ + 'Fingers', True)
+    bone(s_ + 'Thumb', (0.428 * sg, -0.045, 0.958), (0.437 * sg, -0.094, 0.894), s_ + 'Hand')
     bone(s_ + 'UpLeg', P('hip'), P('knee'), 'Hips')
     bone(s_ + 'Leg', P('knee'), P('ankle'), s_ + 'UpLeg', True)
     bone(s_ + 'Foot', P('ankle'), (0.106 * sg, -0.1, 0.03), s_ + 'Leg', True)
@@ -910,6 +923,31 @@ for o in meshes:
                 if not v.groups:  # fall back to the upper arm on its side
                     side = 'Left' if v.co.x > 0 else 'Right'
                     g = o.vertex_groups.get(side + 'Arm') or o.vertex_groups.new(name=side + 'Arm'); g.add([v.index], 1.0, 'REPLACE')
+# the jersey sleeve hands over from the chest to the arm on the way down, so the undersleeve under it moves with it
+def untall(z):
+    if z <= Z1 * KL: return z / KL
+    if z <= Z1 * KL + (Z2 - Z1) * KT: return Z1 + (z - Z1 * KL) / KT
+    return z - (Z1 * KL + (Z2 - Z1) * KT) + Z2
+ARMG = ('Arm', 'Hand', 'Fingers', 'Thumb')
+gname = {g.index: g.name for g in jersey.vertex_groups}
+for v in jersey.data.vertices:
+    c = Vector((v.co.x, v.co.y, untall(v.co.z)))
+    if abs(c.x) < 0.15: continue
+    t = max(0.0, min(1.0, (arm_t(c) - 0.12) / 0.2))
+    if t <= 0: continue
+    side = 'Left' if c.x > 0 else 'Right'
+    ws = {gname[g.group]: g.weight for g in v.groups if g.weight > 0}
+    arm = {k: w for k, w in ws.items() if any(a in k for a in ARMG)}
+    rest = {k: w for k, w in ws.items() if k not in arm}
+    sa, sr = sum(arm.values()), sum(rest.values())
+    if sa + sr <= 0: continue
+    if sa <= 0: arm = {side + 'Arm': 1.0}; sa = 1.0
+    share = sr / (sa + sr) * (1 - t)              # what is left on the chest / shoulder
+    new = {k: w / sa * (1 - share) for k, w in arm.items()}
+    new.update({k: w / sr * share for k, w in rest.items()} if sr > 0 else {})
+    for k, w in new.items():
+        g = jersey.vertex_groups.get(k) or jersey.vertex_groups.new(name=k); gname[g.index] = k
+        g.add([v.index], w, 'REPLACE')
 for o in meshes:
     for m in list(o.modifiers):
         if m.type == 'ARMATURE': o.modifiers.remove(m)
@@ -918,6 +956,13 @@ for o in meshes:
         for d in ca.data: d.color = (1.0, 1.0, 1.0, 1.0)
     g = o.vertex_groups.new(name='keep_shape')
     if o.name.startswith(('Under', 'SleeveEdge', 'Cuff', 'Collar', 'Wristband')): g.add(range(len(o.data.vertices)), 1.0, 'REPLACE')
+# skin hidden under the undersleeve bends differently from the shell over it and pokes through in a sharp elbow bend:
+# the shell covers it anyway, so cut it away (after the weights are made, which need the closed body)
+bm = bmesh.new(); bm.from_mesh(body.data)
+def hidden(f):
+    c = f.calc_center_median(); c = Vector((c.x, c.y, untall(c.z)))
+    return abs(c.x) > 0.17 and c.z > 1.05 and 0.3 < arm_t(c) < 0.88
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if hidden(f)], context='FACES'); bm.to_mesh(body.data); bm.free()
 for o in C.view_layer.objects: o.select_set(False)
 for o in meshes: o.select_set(True)
 C.view_layer.objects.active = body
@@ -956,6 +1001,14 @@ rot('Spine', 0, 15, 0); rot('Head', 10, 0, 0); rot('Neck', 0, 10, 0)
 bpy.ops.object.mode_set(mode='OBJECT')
 render('7_pose_front', math.radians(-20)); render('8_pose_side', math.radians(-90))
 render('9_pose_close', math.radians(-35), ortho=0.9, target=(0, 0, 1.15))
+# batting-stance test: upper arms raised forward, elbows bent hard, hands up by the shoulder
+for b in PB: b.matrix_basis = Matrix.Identity(4)
+C.view_layer.update()
+swing('LeftArm', math.radians(-65), 'X'); swing('RightArm', math.radians(-80), 'X')
+swing('LeftArm', math.radians(-25)); swing('RightArm', math.radians(30))
+swing('LeftForeArm', math.radians(-115), 'X'); swing('RightForeArm', math.radians(-110), 'X')
+render('10_bat_front', math.radians(-20), ortho=0.9, target=(0, 0, 1.4)); render('11_bat_back', math.radians(160), ortho=0.9, target=(0, 0, 1.4))
+render('12_bat_side', math.radians(-90), ortho=0.9, target=(0, 0, 1.4))
 select_only(rig); bpy.ops.object.mode_set(mode='POSE')
 for b in PB: b.matrix_basis = Matrix.Identity(4)
 bpy.ops.object.mode_set(mode='OBJECT')

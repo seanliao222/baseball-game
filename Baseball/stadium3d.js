@@ -847,7 +847,7 @@ const Stadium3D = (function () {
     function glbPeople() { return actors.fielders ? [...actors.fielders, actors.pitcher, actors.batter, ...actors.extras].filter(Boolean) : []; }
     function loadPlayerGLB() {
         if (!THREE.GLTFLoader || !THREE.SkeletonUtils) { console.warn('GLTFLoader / SkeletonUtils missing: keeping the procedural players'); return; }
-        new THREE.GLTFLoader().load('model/player.glb?v=20261125e', g => {
+        new THREE.GLTFLoader().load('model/player.glb?v=20261125q', g => {
             const tpl = g.scene; tpl.updateMatrixWorld(true);
             let sk = null; tpl.traverse(o => { if (o.isSkinnedMesh && !sk) sk = o; });
             if (!sk) return;
@@ -862,6 +862,17 @@ const Stadium3D = (function () {
                 if (/(Arm|Hand|Leg)$/.test(n)) {      // the procedural rest pose has the limbs hanging straight down; the model is in an A-pose
                     const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(q0).normalize();
                     it.adj = new THREE.Quaternion().setFromUnitVectors(dir, DOWN).multiply(q0);
+                }
+                if (/Hand$/.test(n)) {      // the hand's own frame at rest: finger direction (bone +y) and palm normal (toward the body)
+                    const d0 = new THREE.Vector3(0, 1, 0).applyQuaternion(q0).normalize();
+                    const n0 = new THREE.Vector3(n.startsWith('Left') ? -1 : 1, 0, 0); n0.addScaledVector(d0, -n0.dot(d0)).normalize();
+                    const iq = q0.clone().invert(), dL = d0.clone().applyQuaternion(iq), nL = n0.clone().applyQuaternion(iq);
+                    it.handL = new THREE.Matrix4().makeBasis(dL, nL, dL.clone().cross(nL));
+                }
+                if (/(Fingers|FingersTip|Thumb)$/.test(n)) {      // fingers curl toward the palm: about the model's front-back axis, in the bone's own frame
+                    it.curlAx = new THREE.Vector3(0, 0, 1).applyQuaternion(q0.clone().invert()).normalize();
+                    it.curlS = n.startsWith('Left') ? -1 : 1;
+                    it.curlA = n.endsWith('Thumb') ? [0.2, 0.85] : n.endsWith('Tip') ? [0.3, 1.5] : [0.25, 1.25];      // [relaxed, round the handle]
                 }
                 info[n] = it;
             });
@@ -962,7 +973,21 @@ const Stadium3D = (function () {
             if (src) { rootQ(src, p.root, g.mq[n]).multiply(it.adj); b.quaternion.copy(_gq.copy(parQ).invert().multiply(g.mq[n])); }
             else g.mq[n].copy(parQ).multiply(it.rest);
         }
-        const hb = g.bones.Hips; hb.position.copy(I.Hips.pos); hb.position.y += (p.hips.position.y - HIP_Y) * 0.92;      // crouch (the model's legs are a little shorter)
+        // the old rig folds the elbow further than the model's thicker arm can, so the forearm sinks into the sleeve: open it up
+        ['Left', 'Right'].forEach(s => {
+            const ab = g.bones[s + 'Arm'], fb = g.bones[s + 'ForeArm']; if (!ab || !fb) return;
+            ab.updateWorldMatrix(true, false);
+            const aq = ab.getWorldQuaternion(new THREE.Quaternion()), fq = aq.clone().multiply(fb.quaternion);
+            const ad = new THREE.Vector3(0, 1, 0).applyQuaternion(aq), fd = new THREE.Vector3(0, 1, 0).applyQuaternion(fq);
+            const flex = ad.angleTo(fd), MAXF = 2.06;      // about 118 degrees
+            if (flex <= MAXF) return;
+            const ax = ad.clone().cross(fd); if (ax.lengthSq() < 1e-8) return; ax.normalize();
+            fq.premultiply(_gq.setFromAxisAngle(ax, MAXF - flex));
+            fb.quaternion.copy(aq.invert().multiply(fq));
+        });
+        const grip = p.holder && p.holder.visible ? 1 : 0;      // wrapped round the bat handle (two joints), or loosely curled
+        for (const n of GLB.order) { const it = I[n]; if (it.curlAx) g.bones[n].quaternion.copy(it.rest).multiply(_gq.setFromAxisAngle(it.curlAx, it.curlS * it.curlA[grip])); }
+        const hb = g.bones.Hips; hb.position.copy(I.Hips.pos); hb.position.y += (p.hips.position.y - HIP_Y) * 1.0;      // crouch (the model legs are about as long as the old rig)
         p.root.updateWorldMatrix(true, true);
         // glove and bat follow the model's hands: move each procedural hand onto the sculpted wrist
         _gd.set(0, 0, 0);
@@ -971,7 +996,101 @@ const Stadium3D = (function () {
             _gd.add(_gp.sub(_gw).negate().multiplyScalar(0.5));
             arm.hand.position.copy(arm.el.worldToLocal(_gp.copy(_gw)));
         });
-        if (p.holder.visible) { p.holder.getWorldPosition(_gw).add(_gd); p.holder.position.copy(p.holder.parent.worldToLocal(_gw)); }
+        if (p.holder.visible) { p.holder.getWorldPosition(_gw).add(_gd); p.holder.position.copy(p.holder.parent.worldToLocal(_gw)); glbGrip(p); }
+    }
+    // two-bone reach: shoulder -> elbow -> wrist onto the old rig's hand point, elbow kept on its current side and never folded past ~118 degrees
+    const _rS = new THREE.Vector3(), _rE = new THREE.Vector3(), _rW = new THREE.Vector3(), _rT = new THREE.Vector3(), _rU = new THREE.Vector3(), _rV = new THREE.Vector3();
+    function aimBone(bone, from, to) {      // turn bone (world) so its +y runs from 'from' to 'to'
+        bone.parent.updateWorldMatrix(true, false);
+        const wq = bone.getWorldQuaternion(new THREE.Quaternion());
+        const cur = new THREE.Vector3(0, 1, 0).applyQuaternion(wq), want = to.clone().sub(from).normalize();
+        wq.premultiply(new THREE.Quaternion().setFromUnitVectors(cur, want));
+        bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq));
+        bone.updateWorldMatrix(false, false);
+    }
+    // turn both palms onto the bat handle (thumbs toward the barrel), then slide the bat so the handle sits in the palms
+    const _ga = new THREE.Vector3(), _gf = new THREE.Vector3(), _gn = new THREE.Vector3(), _gm = new THREE.Vector3(), _gt = new THREE.Vector3();
+    const _gQ = new THREE.Quaternion(), _gM = new THREE.Matrix4(), _gW = new THREE.Matrix4();
+    // batter's grip: both palms stacked on the handle just above the knob, fingers round it, the bat keeps the animation's direction.
+    // Each pass turns the hands square-ish across the handle, works out exactly where each wrist must be for its palm to sit on
+    // the handle, and swings the arm there (two-bone, elbow on its own side, never folded past ~118 degrees).
+    function armTo(r, T, bat, body) {
+        const U = T.clone().sub(r.S); let D = U.length(); if (D < 1e-4) return; U.divideScalar(D);
+        D = Math.min(D, r.L1 + r.L2 - 1e-3);
+        const along = (r.L1 * r.L1 - r.L2 * r.L2 + D * D) / (2 * D), up = Math.sqrt(Math.max(0, r.L1 * r.L1 - along * along));
+        const W = r.S.clone().addScaledVector(U, D), C = r.S.clone().addScaledVector(U, along);
+        const cur = r.fb.getWorldPosition(new THREE.Vector3()).sub(r.S); cur.addScaledVector(U, -cur.dot(U));
+        const e1 = cur.lengthSq() > 1e-8 ? cur.normalize() : new THREE.Vector3(0, -1, 0).addScaledVector(U, U.y).normalize(), e2 = U.clone().cross(e1);
+        // elbow on the circle round the shoulder-wrist line: forearm as square to the bat as it will go, elbow not up past the shoulder,
+        // not buried in the chest, and not far from where it already is (so it doesn't jump between frames)
+        let best = null, bs = 1e9; const E = new THREE.Vector3(), side = new THREE.Vector3(), fd = new THREE.Vector3();
+        for (let k = 0; k < 36; k++) {
+            const t = k / 36 * Math.PI * 2;
+            side.copy(e1).multiplyScalar(Math.cos(t)).addScaledVector(e2, Math.sin(t));
+            E.copy(C).addScaledVector(side, up);
+            let sc = 0.3 * (1 - Math.cos(t));
+            if (bat) { fd.copy(W).sub(E).normalize(); sc += 1.4 * Math.abs(fd.dot(bat)); }
+            sc += 4 * Math.max(0, E.y - r.S.y + 0.02);
+            if (body) { const hx = E.x - body.x, hz = E.z - body.z; sc += 6 * Math.max(0, 0.2 - Math.sqrt(hx * hx + hz * hz)); }
+            if (sc < bs) { bs = sc; best = E.clone(); }
+        }
+        aimBone(r.ab, r.S, best);
+        aimBone(r.fb, r.fb.getWorldPosition(new THREE.Vector3()), W);
+    }
+    const PALM_D = 0.07, PALM_N = 0.028;      // palm centre from the wrist: along the hand, and out of the palm to the handle's axis
+    function glbGrip(p) {
+        const g = p.glb, I = GLB.info, sides = ['Left', 'Right'];
+        p.holder.updateWorldMatrix(true, false);
+        const o = p.holder.getWorldPosition(new THREE.Vector3());
+        const a = new THREE.Vector3(0, 1, 0).applyQuaternion(p.holder.getWorldQuaternion(new THREE.Quaternion())).normalize();
+        const pl = p.armL.el.localToWorld(new THREE.Vector3(0, -0.285, 0)).sub(o).dot(a), pr = p.armR.el.localToWorld(new THREE.Vector3(0, -0.285, 0)).sub(o).dot(a);
+        const body = p.root.getWorldPosition(new THREE.Vector3());
+        const H = {};
+        for (const s of sides) {
+            const ab = g.bones[s + 'Arm'], fb = g.bones[s + 'ForeArm'], hb = g.bones[s + 'Hand'], it = I[s + 'Hand'];
+            if (!ab || !fb || !hb || !it.handL) return;
+            const S = ab.getWorldPosition(new THREE.Vector3()), E = fb.getWorldPosition(new THREE.Vector3()), W = hb.getWorldPosition(new THREE.Vector3());
+            const bottom = (s === 'Left') === (pl < pr);
+            H[s] = { ab, fb, hb, it, S, L1: S.distanceTo(E), L2: E.distanceTo(W), P: o.clone().addScaledVector(a, bottom ? 0.05 : 0.135), d: new THREE.Vector3(), n: new THREE.Vector3(), f: new THREE.Vector3() };
+        }
+        const frame = h => {      // hand frame from the forearm direction h.f (settled below): fingers across the handle, a little along the forearm
+            h.d.copy(h.f).addScaledVector(a, -h.f.dot(a)); if (h.d.lengthSq() < 1e-6) h.d.copy(h.f); h.d.normalize();
+            h.d.multiplyScalar(0.7).addScaledVector(h.f, 0.3).normalize();      // diagonal across the fingers, wrist only gently cocked
+            if (h === H.Left) h.n.copy(h.d).cross(a); else h.n.copy(a).cross(h.d);      // palm toward the handle, thumbs toward the barrel
+            h.n.normalize();
+        };
+        const wristFor = h => h.P.clone().addScaledVector(h.d, -PALM_D).addScaledVector(h.n, -PALM_N);
+        // too close to the shoulder for the arm to fold that far: carry the whole grip straight out
+        const v = new THREE.Vector3();
+        for (const s of sides) {
+            const h = H[s]; h.f.copy(h.P).sub(h.S).normalize(); frame(h);
+            const Dmin = Math.sqrt(h.L1 * h.L1 + h.L2 * h.L2 - 2 * h.L1 * h.L2 * Math.cos(Math.PI - 2.06)) + 0.01;
+            const d = wristFor(h).sub(h.S), need = Dmin - d.length();
+            if (need > 0 && need * need > v.lengthSq()) v.copy(d.normalize()).multiplyScalar(need);
+        }
+        sides.forEach(s => H[s].P.add(v));
+        // the hand follows the forearm and the forearm follows where the hand must go: settle the two together (damped, converges in a few passes)
+        const fa = new THREE.Vector3();
+        for (const s of sides) H[s].f.copy(H[s].P).sub(H[s].S).normalize();
+        for (let pass = 0; pass < 10; pass++) for (const s of sides) {
+            const h = H[s]; frame(h); armTo(h, wristFor(h), a, body);
+            fa.set(0, 1, 0).applyQuaternion(h.fb.getWorldQuaternion(_gQ));
+            if (pass < 9) h.f.multiplyScalar(0.5).addScaledVector(fa, 0.5).normalize();
+        }
+        const pc = {};
+        for (const s of sides) {      // turn each hand onto its frame, and note where its palm actually ended up
+            const h = H[s]; frame(h);
+            _gW.makeBasis(h.d, h.n, _gt.copy(h.d).cross(h.n));
+            _gM.copy(h.it.handL).transpose(); _gW.multiply(_gM);
+            _gQ.setFromRotationMatrix(_gW);
+            h.hb.quaternion.copy(h.fb.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(_gQ));
+            pc[s] = h.hb.getWorldPosition(new THREE.Vector3()).addScaledVector(h.d, PALM_D).addScaledVector(h.n, PALM_N);
+        }
+        // bat: the animation's direction, through the middle of the two palms, knob just under the bottom hand
+        const low = (pl < pr) ? 'Left' : 'Right';
+        _gm.copy(pc.Left).add(pc.Right).multiplyScalar(0.5);
+        _gm.addScaledVector(a, pc[low].clone().sub(_gm).dot(a) - 0.045);
+        p.holder.position.copy(p.holder.parent.worldToLocal(_gm));
     }
 
     function setFade(p, a) {
