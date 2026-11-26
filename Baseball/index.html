@@ -371,6 +371,7 @@
     <script src="stadium3d.js?v=20261125x"></script>
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
     <script>
         const canvas = document.getElementById('c');
         const ctx = canvas.getContext('2d');
@@ -4106,7 +4107,55 @@
             a.push({ t: Date.now(), away: aw.abbr, home: hw.abbr, sc: [G.score[0], G.score[1]], me, res, diff: G.difficulty, mp: !!MP.active, inn: Math.max(G.innScores[0].length, G.innScores[1].length),
                 win: sm.winName || null, lose: sm.loseName || null, sv: sm.svName || null, hld: sm.hld.length, mvp: sm.mvp ? `${sm.mvp.name}（${sm.mvp.team}）` : null, hr: sm.hr.length });
             histSave(a);
+            try {
+                const pitList = sd => Object.values(T.pit[sd]).sort((x, y) => x.order - y.order).map(o => ({ name: pitNameAt(sd, o.idx), outs: o.outs, r: o.runs }));
+                CLOUD.save({ away: aw.abbr, home: hw.abbr, away_score: G.score[0], home_score: G.score[1], my_side: me, result: res, difficulty: G.difficulty, multiplayer: !!MP.active,
+                    innings: Math.max(G.innScores[0].length, G.innScores[1].length), win_pitcher: sm.winName || null, lose_pitcher: sm.loseName || null, save_pitcher: sm.svName || null,
+                    holds: sm.hld.length, mvp: sm.mvp ? `${sm.mvp.name}（${sm.mvp.team}）` : null, home_runs: sm.hr.length,
+                    detail: { teams: [aw.name, hw.name], maxInn: G.maxInn, line: [G.innScores[0].slice(), G.innScores[1].slice()], errs: (G.errs || [0, 0]).slice(),
+                        bat: [T.bx[0], T.bx[1]], pit: [pitList(0), pitList(1)], hr: sm.hr, runs: T.ev.map(e => ({ inn: e.inn, half: e.half, side: e.side, d: e.d, score: e.score, batter: e.batter })),
+                        mvp: sm.mvp, winRbi: sm.winRbi, hld: sm.hld, bs: sm.bs } });
+            } catch (e) { console.warn('[cloud] build', e); }
         }
+
+        // ==========================================
+        // CLOUD GAME LOG (Supabase): anonymous sign-in, no sign-up screen; row-level security lets each player read / write only their own games.
+        // Finished games queue in localStorage first, so a game played offline (or before sign-in works) is uploaded on the next visit.
+        // ==========================================
+        const CLOUD = (() => {
+            const URL_ = 'https://mtwhpyaryvsqfvletqwr.supabase.co', KEY = 'sb_publishable_yGQK7kjuaOL3REmM_hWOQA_sz1X36mk', QK = 'bb_cloud_pending';
+            let ready = null, busy = false;
+            const qLoad = () => { try { const a = JSON.parse(localStorage.getItem(QK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+            const qSave = a => { try { localStorage.setItem(QK, JSON.stringify(a.slice(-50))); } catch (e) { } };
+            function client() {
+                if (ready) return ready;
+                ready = (async () => {
+                    if (!window.supabase) throw new Error('supabase-js not loaded');
+                    const sb = window.supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'bb_sb_auth' } });
+                    const { data } = await sb.auth.getSession();
+                    if (!data.session) { const r = await sb.auth.signInAnonymously(); if (r.error) throw r.error; }
+                    return sb;
+                })().catch(e => { ready = null; console.warn('[cloud] sign-in', e.message || e); return null; });
+                return ready;
+            }
+            async function flush() {
+                if (busy) return; const q = qLoad(); if (!q.length) return;
+                busy = true;
+                try {
+                    const sb = await client(); if (!sb) return;
+                    while (true) {
+                        const cur = qLoad(); if (!cur.length) break;
+                        const { error } = await sb.from('games').insert(cur[0]);
+                        if (error) { console.warn('[cloud] save', error.message); break; }
+                        qSave(qLoad().slice(1));
+                    }
+                } finally { busy = false; }
+            }
+            function save(row) { row.played_at = new Date().toISOString(); const q = qLoad(); q.push(row); qSave(q); flush(); }
+            async function mine(limit) { const sb = await client(); if (!sb) return null; const { data, error } = await sb.from('games').select('*').order('played_at', { ascending: false }).limit(limit || 50); return error ? null : data; }
+            setTimeout(flush, 3000);      // upload anything left over from an earlier visit
+            return { save, flush, mine, client };
+        })();
 
         // elapsed time since the player entered team selection (real clock; stops on the game-over screen)
         function tickClock() {
