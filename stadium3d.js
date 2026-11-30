@@ -66,7 +66,7 @@ const Stadium3D = (function () {
     // stadium flags show the HOME team's flag (team colours + cap logo); neutral until a game starts
     let flagCv = null, flagTexRef = null, flagKey = '';
     function setFlagTeam(team) {
-        const key = team ? team.abbr : '-'; if (key === flagKey || !flagCv) return; flagKey = key;
+        const key = team ? [team.abbr, team.c1, team.c2, team.hatLogo].join('|') : '-'; if (key === flagKey || !flagCv) return; flagKey = key;
         const g = flagCv.getContext('2d'), w = 256, h = 140;
         const c1 = team ? team.c1 : '#1d3b78', c2 = team && team.c2 && team.c2.toLowerCase() !== '#ffffff' ? team.c2 : (team ? '#ffffff' : '#e8eef9');
         const base = team && lum(c1) < 0.06 ? c2 : c1;                       // very dark base colour -> use the second colour as the field
@@ -842,9 +842,9 @@ const Stadium3D = (function () {
     // through the model's UVs (same layout as the procedural uniform textures), plus cap-logo and back-number decals.
     const GLB = { tpl: null, info: null, order: null, enabled: true, decal: {} };
     const GLB_NATIVE = { Brothers: true };
-    const GLB_KINDS = { field: true, pitcher: true, batter: true, runner: true };
+    const GLB_KINDS = { field: true, pitcher: true, batter: true, runner: true, catcher: true, ump: true };
     const GLB_SKIN = new THREE.Color('#EDB48C');
-    function glbPeople() { return actors.fielders ? [...actors.fielders, actors.pitcher, actors.batter, ...actors.extras].filter(Boolean) : []; }
+    function glbPeople() { return actors.fielders ? [...actors.fielders, actors.pitcher, actors.catcher, actors.umpire, actors.batter, ...actors.extras].filter(Boolean) : []; }
     function loadPlayerGLB() {
         if (!THREE.GLTFLoader || !THREE.SkeletonUtils) { console.warn('GLTFLoader / SkeletonUtils missing: keeping the procedural players'); return; }
         new THREE.GLTFLoader().load('model/player.glb?v=20261125q', g => {
@@ -916,6 +916,45 @@ const Stadium3D = (function () {
             LeftUpLeg: p.legL.hp, LeftLeg: p.legL.kn, LeftFoot: p.legL.an, RightUpLeg: p.legR.hp, RightLeg: p.legR.kn, RightFoot: p.legR.an };
         const mq = {}; GLB.order.forEach(n => { mq[n] = new THREE.Quaternion(); });
         p.glb = { group, bones, mats, meshes, orig, decals, map, mq, on: false, hidden: new Set() };
+        if (p.kind === 'catcher' || p.kind === 'ump') glbGear(p);
+    }
+    // catcher's gear (helmet, cage mask, chest protector, shin guards) and the umpire's mask / padded chest, on the model's bones
+    function glbGear(p) {
+        const g = p.glb, B = g.bones, cat = p.kind === 'catcher';
+        const gear = std(cat ? 0x1a2238 : 0x15181f, { roughness: cat ? 0.32 : 0.8, metalness: cat ? 0.12 : 0, envMapIntensity: cat ? 1.2 : 0.4 });
+        const pad = std(0x3a2a20, { roughness: 0.75 }), iron = std(0x111114, { roughness: 0.35, metalness: 0.6, envMapIntensity: 1.1 });
+        p.allMats.push(gear, pad, iron); g.gearMat = gear;
+        const add = (geo, mat, bone, x, y, z) => { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); me.castShadow = true; me.frustumCulled = false; B[bone].add(me); return me; };
+        // cage mask: bars bent round the face, a padded rim, vertical bars down the middle and sides (Head bone: y up, z forward)
+        const arc = (r, y, a0, a1) => new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => { const a = a0 + (a1 - a0) * i / 8; return new THREE.Vector3(r * Math.sin(a), y, r * Math.cos(a) * 0.95); }));
+        const bar = (curve, rad) => new THREE.TubeGeometry(curve, 24, rad, 6, false);
+        [[0.17, 0.16, 1.25], [0.178, 0.1, 1.1], [0.176, 0.045, 1.05], [0.165, -0.01, 0.95], [0.14, -0.06, 0.75]].forEach(([r, y, a], i) => add(bar(arc(r, y, -a, a), i === 0 ? 0.011 : 0.0065), i === 0 ? pad : iron, 'Head', 0, 0, -0.005));
+        [-0.42, 0, 0.42].forEach(a => add(bar(new THREE.CatmullRomCurve3([[0.175, 0.16], [0.18, 0.1], [0.176, 0.045], [0.165, -0.01], [0.14, -0.06]].map(([r, y]) => new THREE.Vector3(r * Math.sin(a) * (a ? 1 : 1), y, r * Math.cos(a) * 0.95))), 0.006), iron, 'Head', 0, 0, -0.005));
+        [-1, 1].forEach(s => { const sp = add(new THREE.SphereGeometry(0.03, 10, 8), pad, 'Head', s * 0.15, 0.06, 0.05); sp.scale.set(0.6, 1.6, 1); });      // side pads by the ears
+        const chin = add(new THREE.SphereGeometry(0.04, 12, 8), pad, 'Head', 0, -0.045, 0.1); chin.scale.set(1.3, 0.6, 0.9);
+        // skull-cap helmet (team colour for the catcher, black for the umpire): a cap's bill would poke through the mask
+        const helm = add(new THREE.SphereGeometry(0.152, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), cat ? gear : iron, 'Head', 0, 0.13, -0.012); helm.scale.set(1, 0.92, 1.06);
+        if (cat) {
+            // chest protector: a padded shell round the front of the chest with quilted channels, shoulder flaps
+            const qc = canvasOf(128, 128), q = qc.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, 128, 128);
+            q.fillStyle = 'rgba(0,0,0,0.28)'; for (let x = 10; x < 128; x += 18) q.fillRect(x, 0, 2, 128); q.fillRect(0, 60, 128, 2);
+            const qt = new THREE.CanvasTexture(qc); qt.anisotropy = maxAniso;
+            const vest = std(0xffffff, { roughness: 0.55, map: qt, side: THREE.DoubleSide }); p.allMats.push(vest); g.vestMat = vest;
+            const shell = add(new THREE.CylinderGeometry(0.205, 0.215, 0.46, 28, 1, true, -1.35, 2.7), vest, 'Chest', 0, -0.01, -0.005); shell.scale.set(1.05, 1, 0.72);
+            const neck = add(new THREE.TorusGeometry(0.17, 0.022, 8, 24, Math.PI * 0.9), gear, 'Chest', 0, 0.22, 0.0); neck.rotation.set(Math.PI / 2, 0, Math.PI * 0.05); neck.scale.set(1.05, 0.62, 1);
+            [-1, 1].forEach(s => { const sh = add(new THREE.SphereGeometry(0.085, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), vest, 'Chest', s * 0.2, 0.17, 0.0); sh.scale.set(1, 0.55, 1.15); });
+            // shin guards with knee caps (Leg bone: +y runs down the shin, -z is the front)
+            ['LeftLeg', 'RightLeg'].forEach(n => {
+                const sg = add(new THREE.CylinderGeometry(0.085, 0.07, 0.42, 18, 1, true, Math.PI - 1.45, 2.9), gear, n, 0, 0.24, -0.008); sg.material = gear; sg.scale.set(1, 1, 1.05);
+                gear.side = THREE.DoubleSide;
+                const kc = add(new THREE.SphereGeometry(0.07, 14, 10), gear, n, 0, 0.01, -0.05); kc.scale.set(1, 1.1, 0.7);
+                const ft = add(new THREE.SphereGeometry(0.06, 12, 8), gear, n, 0, 0.44, -0.07); ft.scale.set(0.9, 0.5, 0.8);
+            });
+        } else {
+            // umpire: padded chest under the shirt, so the shirt front puffs out
+            const shell = add(new THREE.CylinderGeometry(0.2, 0.21, 0.4, 28, 1, true, -1.2, 2.4), gear, 'Chest', 0, 0.02, 0.012); shell.scale.set(1.04, 1, 0.78);
+            gear.side = THREE.DoubleSide;
+        }
     }
     // uniform colours / artwork for this team (Brothers keep the model's own sculpted uniform)
     function glbDress(p, team, opts) {
@@ -941,6 +980,12 @@ const Stadium3D = (function () {
             if (g.decals.back) g.decals.back.visible = p.num.visible;
         }
         if (M.cap) { M.cap.roughness = P.cap.roughness; M.cap.metalness = P.cap.metalness; }      // batting helmet: glossy shell
+        if (p.kind === 'catcher' || p.kind === 'ump') { ['cap', 'seam', 'bill_piping', 'cap_logo'].forEach(n => show(n, false)); if (g.decals.cap) g.decals.cap.visible = false; }      // helmet + mask instead of the cap
+        if (p.kind === 'catcher') {
+            const c1 = new THREE.Color(team.c1 || '#1a2238'), dark = new THREE.Color(team.c2 && lum(team.c2) < 0.35 ? team.c2 : '#1b1f2a');
+            g.gearMat.color.copy(lum(team.c1 || '#000') > 0.75 ? dark : c1);
+            if (g.vestMat) g.vestMat.color.copy(lum(team.c1 || '#000') > 0.75 ? dark : c1).lerp(new THREE.Color('#15171d'), 0.35);
+        }
         const tone = new THREE.Color(p.skinColor || 0xe0ac84), r = [tone.r / GLB_SKIN.r, tone.g / GLB_SKIN.g, tone.b / GLB_SKIN.b];      // this player's skin tone relative to the model's own
         ['skin', 'face'].forEach(k => { const m = M[k], b = g.orig[k] && g.orig[k].color; if (m && b) m.color.setRGB(b.r * r[0], b.g * r[1], b.b * r[2]); });
     }
@@ -987,6 +1032,13 @@ const Stadium3D = (function () {
         });
         const grip = p.holder && p.holder.visible ? 1 : 0;      // wrapped round the bat handle (two joints), or loosely curled
         for (const n of GLB.order) { const it = I[n]; if (it.curlAx) g.bones[n].quaternion.copy(it.rest).multiply(_gq.setFromAxisAngle(it.curlAx, it.curlS * it.curlA[grip])); }
+        const bd = p.build || BUILD0, wide = bd.w * (p.hips.scale.x || 1);      // this player's height and build (+ a heavy pitcher's girth)
+        g.group.scale.setScalar(bd.h);
+        if (g.bones.Spine) g.bones.Spine.scale.set(wide, 1, wide * bd.d);
+        if (g.bones.Chest) g.bones.Chest.scale.set(bd.sh, 1, 1);
+        if (g.bones.Head) g.bones.Head.scale.set((bd.hx || 1) / (wide * bd.sh), bd.hy || 1, (bd.hx || 1) / (wide * bd.d));      // keep the head its own size (and shape)
+        if (g.mats.hair && g.hairHex !== bd.hair) { g.hairHex = bd.hair; g.mats.hair.color.set(bd.hair); }
+        if (g.mats.iris_out && g.irisHex !== bd.iris) { g.irisHex = bd.iris; if (bd.iris) g.mats.iris_out.color.set(bd.iris); else g.mats.iris_out.color.copy(g.orig.iris_out.color); }
         const hb = g.bones.Hips; hb.position.copy(I.Hips.pos); hb.position.y += (p.hips.position.y - HIP_Y) * 1.0;      // crouch (the model legs are about as long as the old rig)
         p.root.updateWorldMatrix(true, true);
         // glove and bat follow the model's hands: move each procedural hand onto the sculpted wrist
@@ -1217,7 +1269,7 @@ const Stadium3D = (function () {
         Yankees: { noPiping: true, pinstripe: '#0c2340', trim: '#0c2340', front: h => h ? '' : 'NEW YORK', frontCol: '#0c2340', sock: '#0c2340', accent: '#0c2340', frontSize: 34 }
     };
     function dressTeam(p, team, isHome, opts = {}) {
-        const key = [team.abbr, isHome, opts.helmet, opts.number, p.skinKey, p.chestNum].join('|');
+        const key = [team.abbr, team.c1, team.c2, team.jersey, team.hatLogo, isHome, opts.helmet, opts.number, p.skinKey, p.chestNum].join('|');      // colours too: the player's own team can be recoloured
         if (p.teamKey === key) return; p.teamKey = key;
         const jl = lum(team.jersey || '#ffffff');
         const U0 = UNI[team.name] || null;
@@ -1391,6 +1443,22 @@ const Stadium3D = (function () {
         const col = new THREE.Color(tones[i0]).lerp(new THREE.Color(tones[i1]), t - i0), hex = col.getHex();
         p.skinKey = Math.round(t * 10); p.skinColor = hex; p.mats.skin.color.set(hex); p.mats.forearm.color.set(hex); p.mats.hand.color.set(p.gloves ? 0xf4f4f6 : hex);
         if (p.faceSeed !== name) setFace(p, name || '');
+        p.build = buildOf(name || '');
+    }
+    // everyone a little different: height, frame, shoulders, hair colour (seeded by the name). A few named players get a
+    // tall athletic look: broad shoulders, slim waist, glossy jet-black hair.
+    const BUILD0 = { h: 1, w: 1, d: 1, sh: 1, hair: '#17120e' };
+    const HANDSOME = { '廖宣皓': 1, '廖宣瑜': 1, '廖奕翔': 1, '廖輝明': 1 };
+    const IRIS = ['#4a6b8a', '#5b7a4a', '#7a5a32', '#3d5c7a'];
+    const HAIRS = ['#0f0c0a', '#17120e', '#1f1712', '#2a1d14', '#3a2718', '#4a3220', '#6b4a2a'];
+    function buildOf(name) {
+        if (!name || name === 'ump') return BUILD0;
+        if (HANDSOME[name]) return { h: 1.05, w: 0.97, d: 0.95, sh: 1.1, hx: 0.93, hy: 1.05, hair: '#0b0b0d' };      // slimmer, longer face: less round, more grown-up
+        const r = seeded(hash(name + '#build') || 1), u = () => r(), tri = () => (u() + u() + u()) / 1.5 - 1;      // -1..1, most near 0
+        const latin = /[A-Za-z]/.test(name);
+        const hi = latin ? (u() < 0.55 ? 0 : u() < 0.5 ? 1 : 2 + Math.floor(u() * 5)) : (u() < 0.6 ? 0 : 1 + Math.floor(u() * 2));
+        const iris = latin && u() < 0.3 ? IRIS[Math.floor(u() * IRIS.length)] : null;
+        return { hx: 1 + tri() * 0.035, hy: 1 + tri() * 0.03, h: 1 + tri() * 0.055, w: 1 + tri() * 0.075, d: 1 + tri() * 0.08, sh: 1 + tri() * 0.05, hair: HAIRS[Math.min(HAIRS.length - 1, hi)], iris };
     }
 
     // ───────────── poses ─────────────
@@ -1475,7 +1543,7 @@ const Stadium3D = (function () {
             actors.fielders.push(p);
         }
         const pit = makePerson('pitcher'); pit.gloveG.visible = true; pit.root.position.set(0, 0.26, MOUND_Z + 0.1); pit.root.rotation.y = 0; actors.pitcher = pit; upgradePerson(pit);
-        const cat = makePerson('catcher'); cat.chest.visible = true; cat.mask.visible = true; cat.shinGuardL.visible = cat.shinGuardR.visible = true; cat.gloveG.visible = true;
+        const cat = makePerson('catcher'); upgradePerson(cat); cat.chest.visible = true; cat.mask.visible = true; cat.shinGuardL.visible = cat.shinGuardR.visible = true; cat.gloveG.visible = true;
         cat.root.position.set(0, 0, 0.95); cat.root.rotation.y = Math.PI; actors.catcher = cat;
         cat.mats.cap.color.set(0x1a2238); cat.mats.jersey.color.set(0x1a2238); cat.flap.visible = true;
         const ump = makePerson('ump'); ump.mats.jersey.color.set(0x15181f); ump.mats.accent.color.set(0x15181f); ump.mats.pants.color.set(0x6d717a); ump.mats.sock.color.set(0x111111);
@@ -2365,11 +2433,27 @@ const Stadium3D = (function () {
         const fieldHome = G.half === 0;
         actors.fielders.forEach(f => { setSkin(f, info.pitTeam.abbr + '|' + f.pos); f.chestNum = 1 + hash(info.pitTeam.abbr + f.pos) % 60; dressTeam(f, info.pitTeam, fieldHome, {}); });
         setSkin(actors.catcher, info.pitTeam.abbr + '|C'); setSkin(actors.umpire, 'ump');
+        dressTeam(actors.catcher, info.pitTeam, fieldHome, {}); dressUmp(actors.umpire);
         actors.pitcher.chestNum = info.pitcher.num != null ? info.pitcher.num : 11; dressTeam(actors.pitcher, info.pitTeam, fieldHome, {});
         setSkin(actors.pitcher, info.pitcher.name);
         const bs = G.half === 1;
         actors.batter.chestNum = info.batter.num != null ? info.batter.num : null; dressTeam(actors.batter, info.batTeam, bs, { helmet: true, number: G.batOrder[G.half] + 1 });
         setSkin(actors.batter, info.batter.name);
+    }
+
+    // umpire: navy shirt, heather-grey slacks, black cap and shoes, no lettering
+    function dressUmp(p) {
+        if (p.teamKey === 'ump') return; p.teamKey = 'ump';
+        const g = p.jerseyC.getContext('2d'); g.fillStyle = '#1b2233'; g.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 700; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.03)'; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 2); }
+        g.fillStyle = '#c9ced8'; g.font = 'bold 22px Arial'; g.textAlign = 'center'; g.fillText('UMP', 256 / 2 + 50, 96);      // small chest crest
+        p.jerseyT.needsUpdate = true;
+        const q = p.pantsC.getContext('2d'); q.fillStyle = '#545861'; q.fillRect(0, 0, 64, 128);
+        for (let i = 0; i < 300; i++) { q.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)'; q.fillRect(Math.random() * 64, Math.random() * 128, 2, 2); }
+        p.pantsT.needsUpdate = true;
+        p.mats.sleeve.color.set('#1b2233'); p.mats.accent.color.set('#1b2233'); p.mats.cap.color.set('#14161c'); p.mats.sock.color.set('#111111');
+        p.mats.shoe.color.set('#0d0d10'); p.mats.dark.color.set('#0d0d10'); p._pantsHex = '#6d717a'; p._pipe = '#14161c'; p.num.visible = false;
+        setGLB(p, !!(GLB.enabled && GLB_KINDS[p.kind]), { name: '__ump' }, {});
     }
 
     // ───────────────────────── camera modes ─────────────────────────
@@ -2392,8 +2476,17 @@ const Stadium3D = (function () {
         else if (G.phase === PH.STEAL) tgt = stealCam(G);
         else if (umpGestureCut(G, PH)) { UMP_CAM.pos.x = S.batLeft ? -4.2 : 4.2; UMP_CAM.look.x = S.batLeft ? 0.1 : -0.1; UMP_CAM.look.y = 2.7; tgt = UMP_CAM; }
         else if (G.phase === PH.INNING_START) tgt = WIDE;
+        else if (info.intro && (G.phase === PH.WAIT_PITCH || G.phase === PH.PITCH_SELECT) && introCam()) tgt = INTRO_CAM;
         else tgt = info.pitchView ? PITCH_CAM : BAT_CAM;
         return tgt;
+    }
+    // new batter: a TV-style close-up from the pitcher's side of the plate, then the camera settles back behind him
+    const INTRO_CAM = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 24, shift: 0 };
+    function introCam() {
+        const b = actors.batter; if (!b || !b.root || !b.root.visible) return null;
+        const p = b.root.position, s = p.x < 0 ? 1 : -1;      // toward the plate
+        INTRO_CAM.pos.set(p.x + s * 1.2, 1.5, p.z - 5.4); INTRO_CAM.look.set(p.x + 0.5, 1.2, p.z); INTRO_CAM.fov = 27;      // looking toward +x puts the batter right of centre for both hands      // batter framed head to knees, on the right of the shot (the card sits on the left)
+        return INTRO_CAM;
     }
     // home-run trot: a low tele shot from the infield side, slightly ahead of the hitter, as on TV
     const TROT_CAM = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, shift: 0 };
@@ -2488,7 +2581,7 @@ const Stadium3D = (function () {
     function updateCamera(G, info, dt) {
         if (S.dbgCam) { applyCamera(camera, S.dbgCam); S.nearBat = false; S.nearPitch = false; return; }
         const tgt = cameraTarget(G, info);
-        const k = tgt === TROT_CAM ? 9 : tgt === BAT_CAM ? 5.5 : (tgt === PITCH_CAM ? 4 : tgt === FOLLOW ? 7 : (tgt === STEAL_CAM ? 5 : (tgt === UMP_CAM ? 11 : (tgt === NICE_CAM || tgt === DP_CAM ? 6 : 3.2))));
+        const k = tgt === INTRO_CAM ? 7 : tgt === TROT_CAM ? 9 : tgt === BAT_CAM ? 5.5 : (tgt === PITCH_CAM ? 4 : tgt === FOLLOW ? 7 : (tgt === STEAL_CAM ? 5 : (tgt === UMP_CAM ? 11 : (tgt === NICE_CAM || tgt === DP_CAM ? 6 : 3.2))));
         camS.pos.x = damp(camS.pos.x, tgt.pos.x, k, dt); camS.pos.y = damp(camS.pos.y, tgt.pos.y, k, dt); camS.pos.z = damp(camS.pos.z, tgt.pos.z, k, dt);
         camS.look.x = damp(camS.look.x, tgt.look.x, k * 1.2, dt); camS.look.y = damp(camS.look.y, tgt.look.y, k * 1.2, dt); camS.look.z = damp(camS.look.z, tgt.look.z, k * 1.2, dt);
         camS.fov = damp(camS.fov, tgt.fov, k, dt); camS.shift = damp(camS.shift, tgt.shift, k, dt);
