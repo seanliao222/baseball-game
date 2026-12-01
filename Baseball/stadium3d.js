@@ -1437,10 +1437,27 @@ const Stadium3D = (function () {
         F.layer.material = faceLayer(sp, ey); F.lip.visible = false;      // the painted smile replaces the flat lip blob
         p.faceSeed = seed;
     }
+    // skin tone per player, fair → deep. East Asian names (Chinese characters, kana, hangul, romanised Korean / Japanese)
+    // spread over the light-to-tan range; other Latin-script names (MLB, imports, Latin America) over the whole range.
+    const SKIN_TONES = [0xf3dcc6, 0xe9ccae, 0xdcb893, 0xc9a07c, 0xb58a66, 0x966b4c, 0x74503a, 0x573c2b];
+    const KR_SUR = new Set('kim lee park choi jung jeong kang cho jo yoon yun jang lim han oh seo shin kwon hwang ahn song yoo ryu hong jeon ko moon son yang bae baek heo noh nam ha kwak sung cha joo woo min na jin ji um chae won chun bang koo gu'.split(' '));
+    const JP_SUR = /^(?:[a-z]\.\s*)?(ohtani|yamamoto|imanaga|suzuki|darvish|senga|kikuchi|yoshida|matsui|sasaki|maeda|tsutsugo|kodai|murakami|okamoto|ogasawara|sugano)$/i;
+    function eastAsian(name) {
+        if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(name)) return true;      // written in Chinese characters, kana or hangul
+        const w = name.toLowerCase().split(/[\s.,]+/).filter(Boolean);
+        if (w.length >= 2 && KR_SUR.has(w[0]) && /-/.test(name)) return true;      // Kim Do-yeong
+        return w.some(x => JP_SUR.test(x));
+    }
+    function skinT(name) {
+        if (!name || name === 'ump' || name === 'preview') return EYE.skin + 1;
+        const r = seeded(hash(name + '#skin') || 1), u = r(), v = r();
+        const west = /\|MLB\|/.test(name) || (!/\|/.test(name) && !eastAsian(name) && /[A-Za-z]/.test(name));
+        if (!west) return 0.3 + (u * 0.7 + v * 0.3) * 3.4;      // 0.3 – 3.7: fair to sun-tanned
+        return u < 0.45 ? 0.2 + v * 2.2 : u < 0.72 ? 2.4 + v * 2.2 : 4.4 + v * 2.6;      // light / olive-tan / brown-to-deep
+    }
     function setSkin(p, name) {
-        const tones = [0xe9ccae, 0xdcb893, 0xc9a07c, 0xb58a66, 0x966b4c];
-        const frac = (hash(name || '') % 1000) / 1000, t = clamp(EYE.skin + (frac - 0.5) * 2 * EYE.vary * 1.6, 0, 4), i0 = Math.floor(t), i1 = Math.min(4, i0 + 1);
-        const col = new THREE.Color(tones[i0]).lerp(new THREE.Color(tones[i1]), t - i0), hex = col.getHex();
+        const t = skinT(name || ''), i0 = Math.floor(t), i1 = Math.min(SKIN_TONES.length - 1, i0 + 1);
+        const col = new THREE.Color(SKIN_TONES[i0]).lerp(new THREE.Color(SKIN_TONES[i1]), t - i0), hex = col.getHex();
         p.skinKey = Math.round(t * 10); p.skinColor = hex; p.mats.skin.color.set(hex); p.mats.forearm.color.set(hex); p.mats.hand.color.set(p.gloves ? 0xf4f4f6 : hex);
         if (p.faceSeed !== name) setFace(p, name || '');
         p.build = buildOf(name || '');
@@ -1455,7 +1472,7 @@ const Stadium3D = (function () {
         if (!name || name === 'ump') return BUILD0;
         if (HANDSOME[name]) return { h: 1.05, w: 0.97, d: 0.95, sh: 1.1, hx: 0.93, hy: 1.05, hair: '#0b0b0d' };      // slimmer, longer face: less round, more grown-up
         const r = seeded(hash(name + '#build') || 1), u = () => r(), tri = () => (u() + u() + u()) / 1.5 - 1;      // -1..1, most near 0
-        const latin = /[A-Za-z]/.test(name);
+        const deep = skinT(name) >= 4, latin = /[A-Za-z]/.test(name) && !eastAsian(name) && !deep;
         const hi = latin ? (u() < 0.55 ? 0 : u() < 0.5 ? 1 : 2 + Math.floor(u() * 5)) : (u() < 0.6 ? 0 : 1 + Math.floor(u() * 2));
         const iris = latin && u() < 0.3 ? IRIS[Math.floor(u() * IRIS.length)] : null;
         return { hx: 1 + tri() * 0.035, hy: 1 + tri() * 0.03, h: 1 + tri() * 0.055, w: 1 + tri() * 0.075, d: 1 + tri() * 0.08, sh: 1 + tri() * 0.05, hair: HAIRS[Math.min(HAIRS.length - 1, hi)], iris };
@@ -2424,15 +2441,16 @@ const Stadium3D = (function () {
         });
         // colours
         const home = G.half === 1; // bottom half → home team bats
-        pool.forEach((o, i) => { if (o.root.visible) { setSkin(o, info.batTeam.abbr + '|run' + i); dressTeam(o, info.batTeam, home, { helmet: true }); } });
+        pool.forEach((o, i) => { if (o.root.visible) { setSkin(o, info.batTeam.abbr + '|' + info.batTeam.lg + '|run' + i); dressTeam(o, info.batTeam, home, { helmet: true }); } });
     }
     function releaseRunner(o) { o.root.visible = false; o.runnerBusy = false; o.path = []; o.leaving = false; o.fast = false; o.spd = 0; }
 
     // ── umpire + catcher teams, colours ─────────────────
     function syncTeams(G, info) {
         const fieldHome = G.half === 0;
-        actors.fielders.forEach(f => { setSkin(f, info.pitTeam.abbr + '|' + f.pos); f.chestNum = 1 + hash(info.pitTeam.abbr + f.pos) % 60; dressTeam(f, info.pitTeam, fieldHome, {}); });
-        setSkin(actors.catcher, info.pitTeam.abbr + '|C'); setSkin(actors.umpire, 'ump');
+        const fn = info.fieldNames || {};
+        actors.fielders.forEach(f => { setSkin(f, fn[f.pos] || info.pitTeam.abbr + '|' + info.pitTeam.lg + '|' + f.pos); f.chestNum = 1 + hash(info.pitTeam.abbr + f.pos) % 60; dressTeam(f, info.pitTeam, fieldHome, {}); });
+        setSkin(actors.catcher, fn.C || info.pitTeam.abbr + '|' + info.pitTeam.lg + '|C'); setSkin(actors.umpire, 'ump');
         dressTeam(actors.catcher, info.pitTeam, fieldHome, {}); dressUmp(actors.umpire);
         actors.pitcher.chestNum = info.pitcher.num != null ? info.pitcher.num : 11; dressTeam(actors.pitcher, info.pitTeam, fieldHome, {});
         setSkin(actors.pitcher, info.pitcher.name);

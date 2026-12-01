@@ -368,7 +368,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
     <script src="parks.js?v=20261115a"></script>
-    <script src="stadium3d.js?v=20261201a"></script>
+    <script src="stadium3d.js?v=20261201b"></script>
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -2500,9 +2500,11 @@
 
         // 我的球隊: the player's own team (name, cap and colours chosen by the player), built through the MVP-token draft. Its look and roster are filled in from Supabase by DREAM (below).
         // The starting placeholder roster is a copy of 兄弟, so code that runs before the cloud roster loads always sees a full team.
-        const DREAM_TEAM = { abbr: '我的球隊', name: 'My Team', lg: 'DREAM', dream: true, c1: '#E8B33D', c2: '#1A2434', c3: '#FFF', jersey: '#FFFFFF', hatLogo: 'M',
-            roster: { batters: TEAMS.find(t => t.abbr === '兄弟').roster.batters.map(b => Object.assign({}, b)), pitchers: TEAMS.find(t => t.abbr === '兄弟').roster.pitchers.map(p => Object.assign({}, p)) } };
-        TEAMS.push(DREAM_TEAM);
+        // Up to 5 of them (slots 1..5); the select screen only lists the slots the player has created.
+        const DREAM_SLOTS = 5;
+        const DREAM_TEAMS = Array.from({ length: DREAM_SLOTS }, (_, i) => ({ abbr: i ? '我的球隊' + (i + 1) : '我的球隊', name: 'My Team', lg: 'DREAM', dream: true, slot: i + 1, c1: '#E8B33D', c2: '#1A2434', c3: '#FFF', jersey: '#FFFFFF', hatLogo: 'M',
+            roster: { batters: TEAMS.find(t => t.abbr === '兄弟').roster.batters.map(b => Object.assign({}, b)), pitchers: TEAMS.find(t => t.abbr === '兄弟').roster.pitchers.map(p => Object.assign({}, p)) } }));
+        DREAM_TEAMS.forEach(t => TEAMS.push(t));
 
         const SCR = { TITLE: 0, SELECT: 1, LINEUP: 4, GAME: 2, OVER: 3, HALF_END: 5, HISTORY: 6 };
         const PH = { INNING_START: 0, PITCH_SELECT: 1, AIM: 2, POWER_GAUGE: 3, WAIT_PITCH: 4, BALL_FLIGHT: 5, BATTING: 6, RESULT: 7, SUB_MENU: 8, HR_RUN: 9, STEAL_MENU: 10, STEAL: 11 };
@@ -3354,6 +3356,16 @@
         function uiBatting() { if (!MP.active) return playerBatting(); const m = mpMySide(); return m != null && G.half === m; }
         function playerBatting() { return G.half === G.playerSide; }
         function batTeamInfo() { return TEAMS[G.half === 0 ? G.awayIdx : G.homeIdx]; }
+        // who is standing at each defensive spot (for per-player looks in 3D); cached until the lineup changes
+        function fieldNames() {
+            const sd = G.half === 0 ? 1 : 0, L = G.lineups && G.lineups[sd], P = G.lineupPos && G.lineupPos[sd];
+            if (!L || !P) return null;
+            const key = sd + '|' + L.join(',') + '|' + P.join(',');
+            if (fieldNames.key === key) return fieldNames.val;
+            const R = pitTeamInfo().roster.batters, out = {};
+            L.forEach((bi, k) => { if (P[k] && R[bi]) out[P[k]] = R[bi].name; });
+            fieldNames.key = key; fieldNames.val = out; return out;
+        }
         function pitTeamInfo() { return TEAMS[G.half === 0 ? G.homeIdx : G.awayIdx]; }
         function getBatter() { return batTeamInfo().roster.batters[G.lineups[G.half][G.batOrder[G.half]]]; }
         function shownBatter() { if (G.phase !== PH.RESULT) G.resBatter = null; return G.resBatter || getBatter(); }
@@ -4214,17 +4226,32 @@
             const ovrB = b => Math.round((b.con || 50) * 0.42 + (b.pow || 50) * 0.38 + (b.spd || 50) * 0.2);
             const ovrP = p => Math.round((p.vel || 50) * 0.35 + (p.ctrl || 50) * 0.4 + (p.stm || 50) * 0.25);
             const fits = (b, ps) => b.pos === ps || b.lpos === ps || (b.alt || []).includes(ps) || (ps === '1B' && b.pos !== 'C') || ((ps === 'LF' || ps === 'RF') && b.pos === 'CF');
-            const st = { roster: [], rounds: [], open: null, tokens: null, signed: false, busy: false, err: '', team: null, editing: false };
+            // st.team / st.roster / st.rounds / st.open always describe the team in slot st.slot; the all* fields hold every slot
+            let slot0 = 1; try { slot0 = Math.min(DREAM_SLOTS, Math.max(1, +localStorage.getItem('bb_dream_slot') || 1)); } catch (e) { }
+            const st = { slot: slot0, teams: {}, allRoster: [], allRounds: [], roster: [], rounds: [], open: null, tokens: null, signed: false, busy: false, err: '', team: null, editing: false };
+            const cur = () => DREAM_TEAMS[st.slot - 1];
+            function derive() {
+                st.team = st.teams[st.slot] || null;
+                st.roster = st.allRoster.filter(r => r.slot === st.slot);
+                st.rounds = st.allRounds.filter(r => r.slot === st.slot);
+                st.open = st.rounds.find(r => r.kind === 'draft' && r.pick == null) || null;
+            }
+            function setSlot(s) { st.slot = s; try { localStorage.setItem('bb_dream_slot', String(s)); } catch (e) { } derive(); }
             // ---------- the player's own team: name, cap logo, colours ----------
             const MAIN = [['#C8102E', '紅'], ['#7A1F2B', '酒紅'], ['#E5662B', '橘'], ['#E8B33D', '金'], ['#F2C12E', '黃'], ['#0E7A3E', '綠'], ['#2B9FA8', '青'], ['#1F6FD1', '藍'], ['#0A2A66', '海軍藍'], ['#5B2A86', '紫'], ['#111111', '黑']];
             const ACC = MAIN.concat([['#FFFFFF', '白'], ['#C0C0C0', '銀']]);
             const JER = [['#FFFFFF', '白色'], ['main', '主色'], ['#9AA0A8', '灰色'], ['#151515', '黑色']];
             let form = null;
-            function applyTeam(t) {
-                if (!t) return;
+            // every slot's look; the select-screen tab lists the created teams (or one 我的球隊 placeholder that opens this panel)
+            function applyTeams() {
+                const made = [];
+                DREAM_TEAMS.forEach((T, i) => {
+                    const t = st.teams[i + 1];
+                    if (t) { Object.assign(T, { abbr: t.name, name: t.en || 'My Team', hatLogo: t.hat || t.name.slice(0, 1), c1: t.c1, c2: t.c2, jersey: t.jersey }); made.push(t.name); }
+                    else Object.assign(T, { abbr: i ? '' : '我的球隊', name: 'My Team', hatLogo: 'M', c1: '#E8B33D', c2: '#1A2434', jersey: '#FFFFFF' });      // unused slots get no name, so no tab entry can point at them
+                });
                 const tab = LEAGUE_TABS.find(x => x.id === 'DREAM');
-                Object.assign(DREAM_TEAM, { abbr: t.name, name: t.en || 'My Team', hatLogo: t.hat || t.name.slice(0, 1), c1: t.c1, c2: t.c2, jersey: t.jersey });
-                if (tab) tab.groups[0][1][0] = t.name;
+                if (tab) tab.groups[0][1] = made.length ? made : ['我的球隊'];
             }
             function formFrom(t) { t = t || { name: '', en: '', hat: '', c1: '#0A2A66', c2: '#E8B33D', jersey: '#FFFFFF' }; return { name: t.name, en: t.en, hat: t.hat, c1: t.c1, c2: t.c2, jer: t.jersey === t.c1 && t.jersey !== '#FFFFFF' ? 'main' : t.jersey }; }
             function formCheck(f) {
@@ -4232,6 +4259,7 @@
                 if (!name) return { err: '請輸入隊名' };
                 if ([...name].length > 4) return { err: '隊名最多 4 個字' };
                 if (TEAMS.some(t => !t.dream && t.abbr === name)) return { err: `「${name}」已經是遊戲裡的球隊，換一個名字` };
+                if (Object.entries(st.teams).some(([k, t]) => +k !== st.slot && t.name === name)) return { err: `你已經有一支「${name}」了，換一個名字` };
                 if (en.length > 16) return { err: '英文隊名最多 16 個字母' };
                 if (!/^[A-Z0-9]{0,2}$/.test(hat)) return { err: '帽徽請用 1～2 個英文字母或數字' };
                 return { row: { name, en, hat, c1: f.c1, c2: f.c2, jersey: f.jer === 'main' ? f.c1 : f.jer } };
@@ -4281,9 +4309,9 @@
             }
 
             // owned players -> a game roster: best fit at each position, the best bat left as DH, a batting order by rating; bench and staff by rating
-            function applyRoster() {
+            function applyRoster(rows, T) {
                 const B = [], Pz = [];
-                st.roster.forEach(r => { const live = pool().byKey[r.player_key], p = Object.assign({}, live ? live.p : r.player); delete p._r; (r.role === 'B' ? B : Pz).push({ p, ovr: r.role === 'B' ? ovrB(p) : ovrP(p) }); });
+                rows.forEach(r => { const live = pool().byKey[r.player_key], p = Object.assign({}, live ? live.p : r.player); delete p._r; (r.role === 'B' ? B : Pz).push({ p, ovr: r.role === 'B' ? ovrB(p) : ovrP(p) }); });
                 if (B.length < 9 || !Pz.length) return false;
                 B.sort((a, b) => b.ovr - a.ovr); Pz.sort((a, b) => b.ovr - a.ovr);
                 const used = new Set(), lineup = [];
@@ -4291,7 +4319,7 @@
                 const dh = B.find(x => !used.has(x)); used.add(dh); lineup.push({ x: dh, ps: 'DH' });
                 const byOvr = lineup.slice().sort((a, b) => b.x.ovr - a.x.ovr), order = [3, 1, 0, 2, 4, 5, 6, 7, 8].map(i => byOvr[i]);
                 const bats = order.map(o => Object.assign(o.x.p, { lpos: o.ps })).concat(B.filter(x => !used.has(x)).map(x => { delete x.p.lpos; return x.p; }));
-                DREAM_TEAM.roster.batters = bats; DREAM_TEAM.roster.pitchers = Pz.map(x => x.p);
+                T.roster.batters = bats; T.roster.pitchers = Pz.map(x => x.p);
                 return true;
             }
 
@@ -4299,15 +4327,14 @@
                 const sb = create ? await CLOUD.client() : await CLOUD.peek();
                 st.signed = !!sb; if (!sb) return null;
                 const [r1, r2, r3, r4] = await Promise.all([
-                    sb.from('dream_roster').select('player_key,role,tier,player,created_at').order('created_at'),
-                    sb.from('draft_rounds').select('*').order('created_at', { ascending: false }).limit(30),
+                    sb.from('dream_roster').select('slot,player_key,role,tier,player,created_at').order('created_at'),
+                    sb.from('draft_rounds').select('*').order('created_at', { ascending: false }).limit(150),
                     sb.rpc('token_balance'),
-                    sb.from('my_team').select('*').maybeSingle()]);
+                    sb.from('my_team').select('*').order('slot')]);
                 const e1 = r1.error || r2.error || r3.error || r4.error; if (e1) { st.err = e1.message; return sb; }
-                st.roster = r1.data; st.rounds = r2.data; st.tokens = r3.data; st.team = r4.data; st.err = '';
-                applyTeam(st.team);
-                st.open = st.rounds.find(r => r.kind === 'draft' && r.pick == null) || null;
-                applyRoster();
+                st.allRoster = r1.data; st.allRounds = r2.data; st.tokens = r3.data; st.teams = Object.fromEntries(r4.data.map(t => [t.slot, t])); st.err = '';
+                derive(); applyTeams();
+                DREAM_TEAMS.forEach((T, i) => applyRoster(st.allRoster.filter(r => r.slot === i + 1), T));
                 return sb;
             }
             async function call(fn, args) {
@@ -4329,6 +4356,10 @@
 #dream .top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 #dream h2{font-size:22px;margin:0;flex:1;font-weight:600}
 #dream .tok{background:#2A2210;border:1px solid #5A4718;color:#F2C65A;border-radius:10px;padding:4px 12px;font-weight:600;font-variant-numeric:tabular-nums}
+#dream .slots{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+#dream .slots button.b{padding:6px 12px;display:flex;align-items:center;gap:6px}
+#dream .slots i{width:12px;height:12px;border-radius:50%;border:2px solid;flex:none}
+#dream .slots .muted{margin-left:4px}
 #dream .x{background:none;border:1px solid #2E3C53;color:#93A6BD;border-radius:8px;width:36px;height:36px;font-size:18px;cursor:pointer}
 #dream .card{background:#131A26;border:1px solid #232F42;border-radius:14px;padding:16px;margin-bottom:12px}
 #dream .muted{color:#93A6BD;font-size:13px}
@@ -4371,7 +4402,10 @@
             function render() {
                 if (!box) return;
                 const tok = st.tokens == null ? '—' : st.tokens;
-                let h = `<div class="wrap"><div class="top"><h2>${esc(st.team ? st.team.name : '我的球隊')}</h2><span class="tok">MVP 代幣 ${tok}</span><button class="x" data-a="close" aria-label="關閉">✕</button></div>`;
+                let h = `<div class="wrap"><div class="top"><h2>${esc(st.team ? st.team.name : Object.keys(st.teams).length ? '新球隊' : '我的球隊')}</h2><span class="tok">MVP 代幣 ${tok}</span><button class="x" data-a="close" aria-label="關閉">✕</button></div>`;
+                const made = Object.values(st.teams).sort((a, b) => a.slot - b.slot), free = [1, 2, 3, 4, 5].find(s => !st.teams[s]);
+                if (made.length) h += `<div class="slots">${made.map(t => `<button class="b ${t.slot === st.slot ? 'on' : ''}" data-a="slot" data-s="${t.slot}"><i style="background:${t.c1};border-color:${t.c2}"></i>${esc(t.name)}</button>`).join('')}` +
+                    (free ? `<button class="b ${!st.team ? 'on' : ''}" data-a="slot" data-s="${!st.team ? st.slot : free}">＋ 新球隊</button>` : '') + `<span class="muted">${made.length} / ${DREAM_SLOTS} 隊</span></div>`;
                 const lum = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) / 255; };
                 const badge = t => { const jer = t.jersey || '#FFFFFF', cap = t.hat || (t.name || '?').slice(0, 1);
                     return `<div class="badge"><div class="cap" style="background:${t.c1};color:${t.c2}">${esc(cap)}</div><div class="tm" style="background:${jer};border-color:${t.c2};color:${lum(jer) > 0.55 ? '#111' : '#fff'}"><b>${esc(t.name || '隊名')}</b><span>${esc(t.en || 'My Team')}</span></div></div>`; };
@@ -4382,7 +4416,7 @@
                     const sw = (key, list, val) => list.map(([c, zh]) => `<button class="sw ${val === c ? 'on' : ''}" title="${zh}" aria-label="${zh}" style="background:${c === 'main' ? form.c1 : c}" data-a="sw" data-k="${key}" data-v="${c}"></button>`).join('');
                     const fresh = !st.roster.length;
                     h += `<div class="card"><h3>${fresh ? '建立你的球隊' : st.team ? '編輯球隊' : '幫你的球隊取名、選配色'}</h3>
-                        ${fresh ? '<div class="muted">取個隊名、選好配色。建立後免費送你 9 名打者（每個守位一人加指定打擊）和 5 名投手，都是普通級；打贏比賽拿 MVP 代幣，再用代幣選秀補強。</div>' : ''}
+                        ${fresh ? `<div class="muted">取個隊名、選好配色。建立後免費送你 9 名打者（每個守位一人加指定打擊）和 5 名投手，都是普通級；打贏比賽拿 MVP 代幣，再用代幣選秀補強。最多可以建立 ${DREAM_SLOTS} 支球隊，各有自己的名單。</div>` : ''}
                         <div style="margin-top:12px">${badge(prev)}</div>
                         <label class="f">隊名（1～4 個字）</label><input class="t" data-f="name" maxlength="4" value="${esc(form.name)}" placeholder="例如：台北猛虎">
                         <label class="f">英文隊名（可不填）</label><input class="t" data-f="en" maxlength="16" value="${esc(form.en)}" placeholder="Tigers">
@@ -4392,7 +4426,8 @@
                         <label class="f">球衣</label><div class="row">${JER.map(([c, zh]) => `<button class="b ${form.jer === c ? 'on' : ''}" data-a="sw" data-k="jer" data-v="${c}">${zh}</button>`).join('')}</div>
                         <div class="err" data-ferr>${chk.err && form.name ? esc(chk.err) : ''}</div>
                         <div class="row" style="margin-top:16px">${st.team && !fresh ? '<button class="b" data-a="cancel">取消</button>' : ''}<span style="flex:1"></span>
-                        <button class="b go" data-a="saveteam" ${st.busy || chk.err ? 'disabled' : ''}>${fresh ? '建立球隊' : '儲存'}</button></div></div>`;
+                        <button class="b go" data-a="saveteam" ${st.busy || chk.err ? 'disabled' : ''}>${fresh ? '建立球隊' : '儲存'}</button></div>
+                        <div class="muted" style="margin-top:8px;font-size:12px">按 ✕ 關閉時也會自動儲存。球隊存在這個瀏覽器裡：換手機、換瀏覽器、用無痕模式或清除網站資料就看不到</div></div>`;
                 } else if (st.open) {
                     const c = st.open.candidates;
                     h += `<div class="card"><h3>三選一：選一位帶走</h3><div class="muted">另外兩位會留在選秀紀錄裡</div><div class="three">` +
@@ -4403,16 +4438,16 @@
                     h += `<div class="card"><h3>選秀</h3><div class="muted">花 1 枚 MVP 代幣，抽出 3 名球員，選 1 名加入你的球隊。等級機率：普通 60%、好手 28%、明星 10%、傳奇 2%</div>
                         <div class="row" style="margin-top:12px">${[['ANY', '不限'], ['B', '打者'], ['P', '投手']].map(([k, l]) => `<button class="b ${poolSel === k ? 'on' : ''}" data-a="pool" data-k="${k}">${l}</button>`).join('')}
                         <span style="flex:1"></span><button class="b go" data-a="draw" ${st.busy || !(st.tokens > 0) ? 'disabled' : ''}>開始選秀（1 代幣）</button></div>
-                        <div class="muted" style="margin-top:10px">拿代幣：打贏比賽，簡單 1 枚、普通 2 枚、困難 3 枚；完封再 +1，打滿 9 局再 +1</div></div>`;
+                        <div class="muted" style="margin-top:10px">拿代幣：打贏比賽，簡單 1 枚、普通 2 枚、困難 3 枚；完封再 +1，打滿 9 局再 +1。代幣是所有球隊共用的</div></div>`;
                 }
                 if (st.err) h += `<div class="card err">${esc(st.err)}</div>`;
                 if (st.roster.length) {
-                    const bats = DREAM_TEAM.roster.batters, keyOf = (role, p) => role + ':' + p.name, tierOf = k => { const r = st.roster.find(x => x.player_key === k); return r ? r.tier : 0; };
+                    const bats = cur().roster.batters, keyOf = (role, p) => role + ':' + p.name, tierOf = k => { const r = st.roster.find(x => x.player_key === k); return r ? r.tier : 0; };
                     const rowB = (p, i) => `<tr><td class="n">${i < 9 ? i + 1 : ''}</td><td>${i < 9 ? esc(p.lpos) : '替補'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('B', p)))}</td><td class="n">${ovrB(p)}</td></tr>`;
                     const rowP = (p, i) => `<tr><td class="n"></td><td>${i === 0 ? '先發' : '投手'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('P', p)))}</td><td class="n">${ovrP(p)}</td></tr>`;
-                    h += `<div class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1">${badge(st.team || { name: '我的球隊', en: '', hat: '', c1: DREAM_TEAM.c1, c2: DREAM_TEAM.c2, jersey: DREAM_TEAM.jersey })}</div>${st.editing ? '' : '<button class="b" data-a="edit">編輯球隊</button>'}</div>
+                    h += `<div class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1">${badge(st.team || { name: '我的球隊', en: '', hat: '', c1: cur().c1, c2: cur().c2, jersey: cur().jersey })}</div>${st.editing ? '' : '<button class="b" data-a="edit">編輯球隊</button>'}</div>
                         <h3>球員名單 <span class="muted">${st.roster.length} 人 · 在選隊畫面的「⭐ 我的球隊」分頁上場</span></h3>
-                        <table>${bats.map(rowB).join('')}${DREAM_TEAM.roster.pitchers.map(rowP).join('')}</table></div>`;
+                        <table>${bats.map(rowB).join('')}${cur().roster.pitchers.map(rowP).join('')}</table></div>`;
                     const done = st.rounds.filter(r => r.kind === 'draft' && r.pick != null).slice(0, 8);
                     if (done.length) h += `<div class="card"><h3>選秀紀錄</h3><table>${done.map(r => { const c = r.candidates, k = c[r.pick]; return `<tr><td>${new Date(r.picked_at || r.created_at).toLocaleDateString('zh-TW')}</td><td>選了 ${esc(k.player.name)} ${tierTag(k.tier)}</td><td class="muted">沒選：${c.filter((_, i) => i !== r.pick).map(x => esc(x.player.name)).join('、')}</td></tr>`; }).join('')}</table></div>`;
                 }
@@ -4420,32 +4455,38 @@
                 box.innerHTML = h;
             }
             async function act(a, el) {
-                if (a === 'close') return close();
+                if (a === 'close') return closeSaving();
                 if (a === 'pool') { poolSel = el.dataset.k; return render(); }
                 if (a === 'sw') { form[el.dataset.k] = el.dataset.v; return render(); }
                 if (a === 'edit') { st.editing = true; form = formFrom(st.team); render(); box.scrollTop = 0; return; }
                 if (a === 'cancel') { st.editing = false; form = null; return render(); }
+                if (a === 'slot') {
+                    const s = +el.dataset.s; if (st.busy || s === st.slot) return;
+                    if (!(await saveIfChanged())) return;      // a half-filled team form is kept, as with ✕
+                    setSlot(s); st.editing = false; form = null; st.err = ''; render(); box.scrollTop = 0; return;
+                }
                 if (st.busy) return;
                 st.busy = true; st.err = ''; render();
                 try {
                     if (a === 'saveteam') {
                         const chk = formCheck(form); if (chk.err) throw new Error(chk.err);
                         const sb = await CLOUD.client(); if (!sb) throw new Error('無法連線到雲端');
-                        const { error } = await sb.from('my_team').upsert(Object.assign({ updated_at: new Date().toISOString() }, chk.row)); if (error) throw new Error(error.message);
-                        if (!st.roster.length) await call('draft_starter', { players: starterSquad() });
+                        const { error } = await sb.from('my_team').upsert(Object.assign({ slot: st.slot, updated_at: new Date().toISOString() }, chk.row)); if (error) throw new Error(error.message);
+                        if (!st.roster.length) await call('draft_starter', { players: starterSquad(), team_slot: st.slot });
                         st.editing = false; form = null;
                     }
-                    else if (a === 'draw') { const c = drawThree(poolSel); if (c.length < 3) throw new Error('可選的球員不夠了'); await call('draft_open', { pool: poolSel, candidates: c }); }
+                    else if (a === 'draw') { const c = drawThree(poolSel); if (c.length < 3) throw new Error('可選的球員不夠了'); await call('draft_open', { pool: poolSel, candidates: c, team_slot: st.slot }); }
                     else if (a === 'pick') await call('draft_pick', { round_id: st.open.id, idx: +el.dataset.i });
                 } catch (e) { st.err = ERR_ZH[e.message] || ('出錯了：' + e.message); }
                 try { await load(true); } catch (e) { st.err = st.err || ('讀取失敗：' + e.message); }
                 st.busy = false; render();
             }
-            async function open() {
+            async function open(slot) {
                 css();
+                if (slot) { setSlot(slot); form = null; st.editing = false; }
                 if (!box) {
                     box = document.createElement('div'); box.id = 'dream'; document.body.appendChild(box);
-                    box.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) act(el.dataset.a, el); else if (e.target === box) close(); });
+                    box.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) act(el.dataset.a, el); else if (e.target === box) closeSaving(); });
                     box.addEventListener('input', e => {
                         const f = e.target.dataset && e.target.dataset.f; if (!f || !form) return; form[f] = e.target.value;
                         const chk = formCheck(form), btn = box.querySelector('[data-a="saveteam"]'); if (btn) btn.disabled = !!chk.err || st.busy;
@@ -4456,13 +4497,25 @@
                 }
                 st.busy = true; render();
                 try { await load(true); } catch (e) { st.err = '讀取失敗：' + e.message; }
+                if (!slot && !st.team) { const first = Object.keys(st.teams).map(Number).sort()[0]; if (first) setSlot(first); }      // reopened on an empty slot left from an unfinished 新球隊: show a real team
                 st.busy = false; box.dataset.loaded = '1'; render();
             }
             function close() { if (box) { box.remove(); box = null; } st.editing = false; form = null; }
-            document.addEventListener('keydown', e => { if (!box) return; e.stopPropagation(); if (e.key === 'Escape') close(); }, true);      // keys don't reach the game while the draft is open
+            // closing with a filled-in team form keeps it: create the team (or save the edits) first, stay open only if that fails
+            async function saveIfChanged() {
+                if (form && !st.busy) {
+                    const chk = formCheck(form), t = st.team || {};
+                    const changed = chk.row && (!st.team || ['name', 'en', 'hat', 'c1', 'c2', 'jersey'].some(k => (chk.row[k] || '') !== (t[k] || '')));
+                    if (changed) { await act('saveteam'); if (st.err) return false; }
+                }
+                return true;
+            }
+            async function closeSaving() { if (await saveIfChanged()) close(); }
+            document.addEventListener('keydown', e => { if (!box) return; e.stopPropagation(); if (e.key === 'Escape') closeSaving(); }, true);      // keys don't reach the game while the draft is open
             CLOUD.onSaved(() => { load(false).catch(() => { }); });
             setTimeout(() => { load(false).catch(() => { }); }, 1500);      // a returning player: load the roster so the dream team is ready to pick
-            return { open, close, ready: () => st.roster.length > 0 && !!st.team && DREAM_TEAM.roster.batters.length >= 9, tokens: () => st.tokens, st, pool };
+            const ready = T => !!st.teams[T.slot] && st.allRoster.some(r => r.slot === T.slot) && T.roster.batters.length >= 9;
+            return { open, close, ready, count: () => Object.keys(st.teams).length, tokens: () => st.tokens, st, pool };
         })();
 
         // elapsed time since the player entered team selection (real clock; stops on the game-over screen)
@@ -4554,7 +4607,7 @@
                         const layout = teamBtnLayout();
                         layout.forEach(({ x, y, w, h }, i) => {
                             if (w && mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h) {
-                                if (TEAMS[i].dream && !DREAM.ready()) { DREAM.open(); return; }      // no drafted roster yet: open the draft instead
+                                if (TEAMS[i].dream && !DREAM.ready(TEAMS[i])) { DREAM.open(TEAMS[i].slot); return; }      // no drafted roster yet: open the draft instead
                                 G.cursor = i;
                                 if (G.selStep === 0) { G.awayIdx = G.cursor; G.selStep = 1; G.cursor = (G.cursor + 1) % TEAMS.length; }
                                 else if (G.cursor !== G.awayIdx) { G.homeIdx = G.cursor; G.selStep = 2; }
@@ -5293,9 +5346,9 @@
                 if (isSelected) { ctx.font = 'bold 9px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffff88'; ctx.fillText('✓ 已選', x + btnW / 2 + 6, y + 13); }
             });
             if (curTab.id === 'DREAM') {
-                const r = layout[TEAMS.indexOf(DREAM_TEAM)], tk = DREAM.tokens();
-                txt(DREAM.ready() ? `${DREAM.st.roster.length} 名球員・MVP 代幣 ${tk == null ? '—' : tk}` : '還沒有球隊：點上面的按鈕建立你的球隊', W / 2, r.y + r.h + 30, 14, '#E8B33D', 'center', '', false);
-                txt('改隊名、配色或選秀補強：回標題畫面點「⭐ 我的球隊」', W / 2, r.y + r.h + 52, 12, 'rgba(190,210,245,0.7)', 'center', '', false);
+                const yb = Math.max(...DREAM_TEAMS.map(t => layout[TEAMS.indexOf(t)]).filter(r => r.w).map(r => r.y + r.h)), tk = DREAM.tokens(), n = DREAM.count();
+                txt(n ? `${n} 支球隊（最多 ${DREAM_SLOTS} 支）・MVP 代幣 ${tk == null ? '—' : tk}` : '還沒有球隊：點上面的按鈕建立你的球隊', W / 2, yb + 30, 14, '#E8B33D', 'center', '', false);
+                txt('新增球隊、改隊名配色或選秀補強：回標題畫面點「⭐ 我的球隊」', W / 2, yb + 52, 12, 'rgba(190,210,245,0.7)', 'center', '', false);
             }
             txt(G.selStep === 0 ? '選擇客隊' : '選擇您要操控的主隊', W / 2, H - 14, 13, 'rgba(160,190,255,0.55)', 'center', '', false);
         }
@@ -5310,7 +5363,7 @@
                 ['國聯東區', ['大都會', '費城人', '勇士', '馬林魚', '國民']], ['國聯中區', ['小熊', '釀酒人', '紅雀', '紅人', '海盜']], ['國聯西區', ['道奇', '教士', '巨人', '響尾蛇', '洛磯']]] },
             { id: 'APBC', label: '🏆 亞冠賽 2026', col: '#FFD24A', groups: [['', ['亞冠中華', '亞冠日本', '亞冠韓國', '亞冠澳洲']]] },
             { id: 'WBC', label: '🌏 WBC 經典賽', col: '#44FFCC', groups: [['', ['中華', '日本', '韓國', '澳洲', '美國', '多明尼加', '波多黎各', '墨西哥', '義大利']]] },
-            { id: 'DREAM', label: '⭐ 我的球隊', col: '#E8B33D', groups: [['', [DREAM_TEAM.abbr]]] }
+            { id: 'DREAM', label: '⭐ 我的球隊', col: '#E8B33D', groups: [['', ['我的球隊']]] }
         ];
         function selTabLayout() {
             if (portraitGame) { const g = 6, w = (W - 28 - g) / 2, h = 32; return LEAGUE_TABS.map((t, i) => ({ x: 14 + (i % 2) * (w + g), y: 88 + Math.floor(i / 2) * (h + g), w, h })); }
@@ -5348,7 +5401,7 @@
         function stage3DInfo() {
             const aw = TEAMS[G.awayIdx], hw = TEAMS[G.homeIdx];
             return {
-                PH, intro: introActive(), batTeam: batTeamInfo(), pitTeam: pitTeamInfo(), batter: shownBatter(), pitcher: getPitcher(), batSide: batSideOf(shownBatter(), getPitcher()), bunt: !!G.bunt && G.batSwingFrame < 0 && G.hitEffectFrame < 0, buntT: G.buntFrame ? G.frame - G.buntFrame : -1,
+                PH, intro: introActive(), batTeam: batTeamInfo(), pitTeam: pitTeamInfo(), fieldNames: fieldNames(), batter: shownBatter(), pitcher: getPitcher(), batSide: batSideOf(shownBatter(), getPitcher()), bunt: !!G.bunt && G.batSwingFrame < 0 && G.hitEffectFrame < 0, buntT: G.buntFrame ? G.frame - G.buntFrame : -1,
                 humanPitching: MP.active || !playerBatting(), humanBatting: MP.active || playerBatting(),
                 defByPos: fieldDefByPos(), pitchView: uiPitching(),                 // single player: you pitch -> view from behind the mound
                 ballProgress: G.ballActive ? ballProgress() : 0, ballR: BALL_R,
