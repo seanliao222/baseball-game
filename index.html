@@ -2784,7 +2784,13 @@
             let cur = null, vol = 0, want = null, actx = null, master = null, timer = null, step = 0, nextT = 0;
             let blocked = false, gestureAt = 0, monN = 0;      // blocked = the browser is not letting the music make sound yet (needs a tap)
             const fileState = {};                          // fileKey -> 'yes' | 'no'
-            const fileKey = t => t.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+            const fileKey = t => t.song || t.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');      // t.song: a 我的球隊 team's chosen song key
+            // songs a 我的球隊 team can pick (keys of YT_TRACKS / the original tunes in music/); '' = the default chorus
+            const SONGS = [['', '預設：ARASHI〈Five〉副歌'], ['Brothers', '中信兄弟〈奪還〉'], ['Lions', '統一獅〈制霸天下〉'], ['Monkeys', '樂天桃猿〈做伙〉'],
+                ['Guardians', '富邦悍將〈藍色力量〉'], ['Dragons', '味全龍〈Run & Roar〉'], ['Hawks', '台鋼雄鷹〈做伙拚〉'], ['CPBL_Legends', '中職〈我們的歌〉'],
+                ['Chinese_Taipei', '中華隊〈今天的我〉'], ['South_Korea', '韓國隊〈너를 위해 부른다〉'], ['Dodgers', '道奇〈I Love L.A.〉'], ['Yankees', '洋基〈New York, New York〉'],
+                ['Australia', '澳洲〈Down Under〉'], ['USA', '美國〈Born in the U.S.A.〉'], ['Japan', '原創應援曲：日本隊'], ['Dominican_Rep', '原創應援曲：多明尼加'],
+                ['Puerto_Rico', '原創應援曲：波多黎各'], ['Mexico', '原創應援曲：墨西哥'], ['Italy', '原創應援曲：義大利']];
             const hash = str => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return Math.abs(h); };
 
             function ensureCtx() {
@@ -2944,6 +2950,7 @@
                 else if (cur && cur.type === 'file' && cur.el.paused) cur.el.play().catch(() => { });
             }
             return {
+                SONGS,
                 get enabled() { return enabled; },
                 get blocked() { return blocked && enabled; },
                 unlockPlay,
@@ -4225,7 +4232,32 @@
             const POS9 = ['C', 'SS', '2B', 'CF', '3B', 'RF', 'LF', '1B'];      // filled scarcest first; DH last
             const ovrB = b => Math.round((b.con || 50) * 0.42 + (b.pow || 50) * 0.38 + (b.spd || 50) * 0.2);
             const ovrP = p => Math.round((p.vel || 50) * 0.35 + (p.ctrl || 50) * 0.4 + (p.stm || 50) * 0.25);
-            const fits = (b, ps) => b.pos === ps || b.lpos === ps || (b.alt || []).includes(ps) || (ps === '1B' && b.pos !== 'C') || ((ps === 'LF' || ps === 'RF') && b.pos === 'CF');
+            const OFS = ['LF', 'CF', 'RF'], IFS = ['1B', '2B', '3B', 'SS'];
+            // a batter's worth at a lineup spot: his rating where he plays (his position, his usual lineup spot, listed alternates, OF / IF utility), less elsewhere
+            function posVal(x, ps) {
+                const b = x.p;
+                if (ps === 'DH' || b.pos === ps || b.lpos === ps || (b.alt || []).includes(ps) || (b.pos === 'OF' && OFS.includes(ps)) || (b.pos === 'IF' && IFS.includes(ps))) return x.ovr;
+                if (ps === 'C') return x.ovr - 40;                                       // nobody but a catcher catches
+                if ((ps === 'LF' || ps === 'RF') && (b.pos === 'CF' || b.pos === 'OF')) return x.ovr - 1;
+                if (ps === '1B' && b.pos !== 'C') return x.ovr - 10;
+                return x.ovr - 25;                                                       // so someone who plays the spot starts there unless he is far weaker
+            }
+            // max-weight assignment of rows (lineup spots) to distinct columns (players), rows <= columns: Hungarian method on negated values
+            function bestAssign(val) {
+                const n = val.length, m = val[0].length, INF = 1e9, u = Array(n + 1).fill(0), v = Array(m + 1).fill(0), pp = Array(m + 1).fill(0), way = Array(m + 1).fill(0);
+                for (let i = 1; i <= n; i++) {
+                    pp[0] = i; let j0 = 0; const minv = Array(m + 1).fill(INF), usedC = Array(m + 1).fill(false);
+                    do {
+                        usedC[j0] = true; const i0 = pp[j0]; let d = INF, j1 = 0;
+                        for (let j = 1; j <= m; j++) if (!usedC[j]) { const cur = -val[i0 - 1][j - 1] - u[i0] - v[j]; if (cur < minv[j]) { minv[j] = cur; way[j] = j0; } if (minv[j] < d) { d = minv[j]; j1 = j; } }
+                        for (let j = 0; j <= m; j++) if (usedC[j]) { u[pp[j]] += d; v[j] -= d; } else minv[j] -= d;
+                        j0 = j1;
+                    } while (pp[j0] !== 0);
+                    do { const j1 = way[j0]; pp[j0] = pp[j1]; j0 = j1; } while (j0);
+                }
+                const out = Array(n); for (let j = 1; j <= m; j++) if (pp[j]) out[pp[j] - 1] = j - 1;
+                return out;
+            }
             // st.team / st.roster / st.rounds / st.open always describe the team in slot st.slot; the all* fields hold every slot
             let slot0 = 1; try { slot0 = Math.min(DREAM_SLOTS, Math.max(1, +localStorage.getItem('bb_dream_slot') || 1)); } catch (e) { }
             const st = { slot: slot0, teams: {}, allRoster: [], allRounds: [], roster: [], rounds: [], open: null, tokens: null, signed: false, busy: false, err: '', team: null, editing: false };
@@ -4247,13 +4279,13 @@
                 const made = [];
                 DREAM_TEAMS.forEach((T, i) => {
                     const t = st.teams[i + 1];
-                    if (t) { Object.assign(T, { abbr: t.name, name: t.en || 'My Team', hatLogo: t.hat || t.name.slice(0, 1), c1: t.c1, c2: t.c2, jersey: t.jersey }); made.push(t.name); }
-                    else Object.assign(T, { abbr: i ? '' : '我的球隊', name: 'My Team', hatLogo: 'M', c1: '#E8B33D', c2: '#1A2434', jersey: '#FFFFFF' });      // unused slots get no name, so no tab entry can point at them
+                    if (t) { Object.assign(T, { abbr: t.name, name: t.en || 'My Team', hatLogo: t.hat || t.name.slice(0, 1), c1: t.c1, c2: t.c2, jersey: t.jersey, song: t.song || '' }); made.push(t.name); }
+                    else Object.assign(T, { abbr: i ? '' : '我的球隊', name: 'My Team', hatLogo: 'M', c1: '#E8B33D', c2: '#1A2434', jersey: '#FFFFFF', song: '' });      // unused slots get no name, so no tab entry can point at them
                 });
                 const tab = LEAGUE_TABS.find(x => x.id === 'DREAM');
                 if (tab) tab.groups[0][1] = made.length ? made : ['我的球隊'];
             }
-            function formFrom(t) { t = t || { name: '', en: '', hat: '', c1: '#0A2A66', c2: '#E8B33D', jersey: '#FFFFFF' }; return { name: t.name, en: t.en, hat: t.hat, c1: t.c1, c2: t.c2, jer: t.jersey === t.c1 && t.jersey !== '#FFFFFF' ? 'main' : t.jersey }; }
+            function formFrom(t) { t = t || { name: '', en: '', hat: '', c1: '#0A2A66', c2: '#E8B33D', jersey: '#FFFFFF', song: '' }; return { name: t.name, en: t.en, hat: t.hat, c1: t.c1, c2: t.c2, jer: t.jersey === t.c1 && t.jersey !== '#FFFFFF' ? 'main' : t.jersey, song: t.song || '' }; }
             function formCheck(f) {
                 const name = (f.name || '').trim(), en = (f.en || '').trim(), hat = (f.hat || '').trim().toUpperCase();
                 if (!name) return { err: '請輸入隊名' };
@@ -4262,7 +4294,8 @@
                 if (Object.entries(st.teams).some(([k, t]) => +k !== st.slot && t.name === name)) return { err: `你已經有一支「${name}」了，換一個名字` };
                 if (en.length > 16) return { err: '英文隊名最多 16 個字母' };
                 if (!/^[A-Z0-9]{0,2}$/.test(hat)) return { err: '帽徽請用 1～2 個英文字母或數字' };
-                return { row: { name, en, hat, c1: f.c1, c2: f.c2, jersey: f.jer === 'main' ? f.c1 : f.jer } };
+                const song = MUSIC.SONGS.some(([k]) => k === f.song) ? f.song : '';
+                return { row: { name, en, hat, c1: f.c1, c2: f.c2, jersey: f.jer === 'main' ? f.c1 : f.jer, song } };
             }
             let POOL = null;
 
@@ -4314,9 +4347,9 @@
                 rows.forEach(r => { const live = pool().byKey[r.player_key], p = Object.assign({}, live ? live.p : r.player); delete p._r; (r.role === 'B' ? B : Pz).push({ p, ovr: r.role === 'B' ? ovrB(p) : ovrP(p) }); });
                 if (B.length < 9 || !Pz.length) return false;
                 B.sort((a, b) => b.ovr - a.ovr); Pz.sort((a, b) => b.ovr - a.ovr);
-                const used = new Set(), lineup = [];
-                POS9.forEach(ps => { let c = B.find(x => !used.has(x) && fits(x.p, ps)) || B.find(x => !used.has(x)); used.add(c); lineup.push({ x: c, ps }); });
-                const dh = B.find(x => !used.has(x)); used.add(dh); lineup.push({ x: dh, ps: 'DH' });
+                // the nine starters: the assignment of players to C..1B + DH with the highest total rating, a player out of his position counting for less
+                const SLOTS = POS9.concat('DH'), asg = bestAssign(SLOTS.map(ps => B.map(x => posVal(x, ps))));
+                const used = new Set(), lineup = SLOTS.map((ps, i) => { const x = B[asg[i]]; used.add(x); return { x, ps }; });
                 const byOvr = lineup.slice().sort((a, b) => b.x.ovr - a.x.ovr), order = [3, 1, 0, 2, 4, 5, 6, 7, 8].map(i => byOvr[i]);
                 const bats = order.map(o => Object.assign(o.x.p, { lpos: o.ps })).concat(B.filter(x => !used.has(x)).map(x => { delete x.p.lpos; return x.p; }));
                 T.roster.batters = bats; T.roster.pitchers = Pz.map(x => x.p);
@@ -4382,8 +4415,9 @@
 #dream h3{font-size:15px;margin:0 0 8px;font-weight:600}
 #dream .err{color:#E4595C;margin-top:8px}
 #dream label.f{display:block;margin:10px 0 4px;color:#93A6BD;font-size:13px}
-#dream input.t{width:100%;box-sizing:border-box;background:#0D1420;border:1px solid #2E3C53;border-radius:10px;color:#EEF3F8;font:inherit;padding:8px 12px}
-#dream input.t:focus{outline:none;border-color:#E8B33D}
+#dream select.t{appearance:auto}
+#dream input.t,#dream select.t{width:100%;box-sizing:border-box;background:#0D1420;border:1px solid #2E3C53;border-radius:10px;color:#EEF3F8;font:inherit;padding:8px 12px}
+#dream input.t:focus,#dream select.t:focus{outline:none;border-color:#E8B33D}
 #dream .sw{width:28px;height:28px;border-radius:50%;border:2px solid #2E3C53;cursor:pointer;padding:0}
 #dream .sw.on{border-color:#EEF3F8;box-shadow:0 0 0 2px #E8B33D}
 #dream .badge{display:flex;align-items:center;gap:12px}
@@ -4424,6 +4458,8 @@
                         <label class="f">主色（帽子）</label><div class="row">${sw('c1', MAIN, form.c1)}</div>
                         <label class="f">副色（帽徽、滾邊）</label><div class="row">${sw('c2', ACC, form.c2)}</div>
                         <label class="f">球衣</label><div class="row">${JER.map(([c, zh]) => `<button class="b ${form.jer === c ? 'on' : ''}" data-a="sw" data-k="jer" data-v="${c}">${zh}</button>`).join('')}</div>
+                        <label class="f">應援曲（你的球隊進攻時播放；有嗆司曲的球隊，壘上有人時會換嗆司曲）</label>
+                        <select class="t" data-f="song">${MUSIC.SONGS.map(([k, zh]) => `<option value="${k}" ${form.song === k ? 'selected' : ''}>${esc(zh)}</option>`).join('')}</select>
                         <div class="err" data-ferr>${chk.err && form.name ? esc(chk.err) : ''}</div>
                         <div class="row" style="margin-top:16px">${st.team && !fresh ? '<button class="b" data-a="cancel">取消</button>' : ''}<span style="flex:1"></span>
                         <button class="b go" data-a="saveteam" ${st.busy || chk.err ? 'disabled' : ''}>${fresh ? '建立球隊' : '儲存'}</button></div>
@@ -4446,6 +4482,7 @@
                     const rowB = (p, i) => `<tr><td class="n">${i < 9 ? i + 1 : ''}</td><td>${i < 9 ? esc(p.lpos) : '替補'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('B', p)))}</td><td class="n">${ovrB(p)}</td></tr>`;
                     const rowP = (p, i) => `<tr><td class="n"></td><td>${i === 0 ? '先發' : '投手'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('P', p)))}</td><td class="n">${ovrP(p)}</td></tr>`;
                     h += `<div class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1">${badge(st.team || { name: '我的球隊', en: '', hat: '', c1: cur().c1, c2: cur().c2, jersey: cur().jersey })}</div>${st.editing ? '' : '<button class="b" data-a="edit">編輯球隊</button>'}</div>
+                        ${st.team ? `<div class="muted" style="margin:-4px 0 12px">應援曲：${esc((MUSIC.SONGS.find(([k]) => k === (st.team.song || '')) || MUSIC.SONGS[0])[1])}</div>` : ''}
                         <h3>球員名單 <span class="muted">${st.roster.length} 人 · 在選隊畫面的「⭐ 我的球隊」分頁上場</span></h3>
                         <table>${bats.map(rowB).join('')}${cur().roster.pitchers.map(rowP).join('')}</table></div>`;
                     const done = st.rounds.filter(r => r.kind === 'draft' && r.pick != null).slice(0, 8);
@@ -4505,7 +4542,7 @@
             async function saveIfChanged() {
                 if (form && !st.busy) {
                     const chk = formCheck(form), t = st.team || {};
-                    const changed = chk.row && (!st.team || ['name', 'en', 'hat', 'c1', 'c2', 'jersey'].some(k => (chk.row[k] || '') !== (t[k] || '')));
+                    const changed = chk.row && (!st.team || ['name', 'en', 'hat', 'c1', 'c2', 'jersey', 'song'].some(k => (chk.row[k] || '') !== (t[k] || '')));
                     if (changed) { await act('saveteam'); if (st.err) return false; }
                 }
                 return true;
@@ -4515,7 +4552,7 @@
             CLOUD.onSaved(() => { load(false).catch(() => { }); });
             setTimeout(() => { load(false).catch(() => { }); }, 1500);      // a returning player: load the roster so the dream team is ready to pick
             const ready = T => !!st.teams[T.slot] && st.allRoster.some(r => r.slot === T.slot) && T.roster.batters.length >= 9;
-            return { open, close, ready, count: () => Object.keys(st.teams).length, tokens: () => st.tokens, st, pool };
+            return { open, close, ready, count: () => Object.keys(st.teams).length, tokens: () => st.tokens, st, pool, applyRoster };
         })();
 
         // elapsed time since the player entered team selection (real clock; stops on the game-over screen)
