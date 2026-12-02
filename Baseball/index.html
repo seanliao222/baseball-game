@@ -4261,7 +4261,7 @@
             }
             // st.team / st.roster / st.rounds / st.open always describe the team in slot st.slot; the all* fields hold every slot
             let slot0 = 1; try { slot0 = Math.min(DREAM_SLOTS, Math.max(1, +localStorage.getItem('bb_dream_slot') || 1)); } catch (e) { }
-            const st = { slot: slot0, teams: {}, allRoster: [], allRounds: [], roster: [], rounds: [], open: null, tokens: null, signed: false, busy: false, err: '', team: null, editing: false };
+            const st = { lu: null, slot: slot0, teams: {}, allRoster: [], allRounds: [], roster: [], rounds: [], open: null, tokens: null, signed: false, busy: false, err: '', team: null, editing: false };
             const cur = () => DREAM_TEAMS[st.slot - 1];
             function derive() {
                 st.team = st.teams[st.slot] || null;
@@ -4297,6 +4297,13 @@
                 if (!/^[A-Z0-9]{0,2}$/.test(hat)) return { err: '帽徽請用 1～2 個英文字母或數字' };
                 const song = MUSIC.SONGS.some(([k]) => k === f.song) ? f.song : '';
                 return { row: { name, en, hat, c1: f.c1, c2: f.c2, jersey: f.jer === 'main' ? f.c1 : f.jer, song } };
+            }
+            const POS_ZH = { C: '捕手', '1B': '一壘', '2B': '二壘', '3B': '三壘', SS: '游擊', LF: '左外野', CF: '中外野', RF: '右外野', DH: '指定打擊', OF: '外野', IF: '內野' };
+            function luCheck(L) {
+                if (!L) return '';
+                if (new Set(L.order).size !== 9) return '同一位球員不能排兩棒';
+                const miss = SLOTS9.filter(ps => !L.pos.includes(ps)); if (miss.length) return '每個守位都要有人：缺 ' + miss.map(ps => POS_ZH[ps]).join('、');
+                return '';
             }
             let POOL = null;
 
@@ -4343,17 +4350,34 @@
             }
 
             // owned players -> a game roster: best fit at each position, the best bat left as DH, a batting order by rating; bench and staff by rating
-            function applyRoster(rows, T) {
+            const SLOTS9 = POS9.concat('DH');
+            // a saved lineup is used only while it still makes sense: nine different owned batters covering every spot once, an owned starting pitcher
+            function lineupOK(lu, B, Pz) {
+                if (!lu || !Array.isArray(lu.order) || !Array.isArray(lu.pos) || lu.order.length !== 9 || lu.pos.length !== 9) return false;
+                const keys = new Set(B.map(x => x.key));
+                return new Set(lu.order).size === 9 && lu.order.every(k => keys.has(k)) && SLOTS9.every(ps => lu.pos.includes(ps)) && (!lu.sp || Pz.some(x => x.key === lu.sp));
+            }
+            function applyRoster(rows, T, saved) {
                 const B = [], Pz = [];
-                rows.forEach(r => { const live = pool().byKey[r.player_key], p = Object.assign({}, live ? live.p : r.player); delete p._r; (r.role === 'B' ? B : Pz).push({ p, ovr: r.role === 'B' ? ovrB(p) : ovrP(p) }); });
+                rows.forEach(r => {
+                    const live = pool().byKey[r.player_key], p = Object.assign({}, live ? live.p : r.player); delete p._r;
+                    Object.defineProperty(p, '_dk', { value: r.player_key });      // the cloud key, kept off JSON
+                    (r.role === 'B' ? B : Pz).push({ p, key: r.player_key, home: live ? live.p : r.player, ovr: r.role === 'B' ? ovrB(p) : ovrP(p) });
+                });
                 if (B.length < 9 || !Pz.length) return false;
                 B.sort((a, b) => b.ovr - a.ovr); Pz.sort((a, b) => b.ovr - a.ovr);
-                // the nine starters: the assignment of players to C..1B + DH with the highest total rating, a player out of his position counting for less
-                const SLOTS = POS9.concat('DH'), asg = bestAssign(SLOTS.map(ps => B.map(x => posVal(x, ps))));
-                const used = new Set(), lineup = SLOTS.map((ps, i) => { const x = B[asg[i]]; used.add(x); return { x, ps }; });
-                const byOvr = lineup.slice().sort((a, b) => b.x.ovr - a.x.ovr), order = [3, 1, 0, 2, 4, 5, 6, 7, 8].map(i => byOvr[i]);
+                let order;
+                if (lineupOK(saved, B, Pz)) order = saved.order.map((k, i) => ({ x: B.find(b => b.key === k), ps: saved.pos[i] }));      // the player's own lineup
+                else {
+                    // the nine starters: the assignment of players to C..1B + DH with the highest total rating, a player out of his position counting for less
+                    const asg = bestAssign(SLOTS9.map(ps => B.map(x => posVal(x, ps))));
+                    const lineup = SLOTS9.map((ps, i) => ({ x: B[asg[i]], ps }));
+                    const byOvr = lineup.slice().sort((a, b) => b.x.ovr - a.x.ovr); order = [3, 1, 0, 2, 4, 5, 6, 7, 8].map(i => byOvr[i]);
+                }
+                const used = new Set(order.map(o => o.x));
                 const bats = order.map(o => Object.assign(o.x.p, { lpos: o.ps })).concat(B.filter(x => !used.has(x)).map(x => { delete x.p.lpos; return x.p; }));
-                T.roster.batters = bats; T.roster.pitchers = Pz.map(x => x.p);
+                if (lineupOK(saved, B, Pz) && saved.sp) { const i = Pz.findIndex(x => x.key === saved.sp); Pz.unshift(Pz.splice(i, 1)[0]); }
+                T.roster.batters = bats; T.roster.pitchers = Pz.map(x => x.p); T._home = Object.fromEntries(B.concat(Pz).map(x => [x.key, x.home]));
                 return true;
             }
 
@@ -4368,7 +4392,7 @@
                 const e1 = r1.error || r2.error || r3.error || r4.error; if (e1) { st.err = e1.message; return sb; }
                 st.allRoster = r1.data; st.allRounds = r2.data; st.tokens = r3.data; st.teams = Object.fromEntries(r4.data.map(t => [t.slot, t])); st.err = '';
                 derive(); applyTeams();
-                DREAM_TEAMS.forEach((T, i) => applyRoster(st.allRoster.filter(r => r.slot === i + 1), T));
+                DREAM_TEAMS.forEach((T, i) => applyRoster(st.allRoster.filter(r => r.slot === i + 1), T, st.teams[i + 1] && st.teams[i + 1].lineup));
                 return sb;
             }
             async function call(fn, args) {
@@ -4417,6 +4441,7 @@
 #dream .err{color:#E4595C;margin-top:8px}
 #dream label.f{display:block;margin:10px 0 4px;color:#93A6BD;font-size:13px}
 #dream select.t{appearance:auto}
+#dream select.t.s{padding:4px 8px;font-size:13px}
 #dream input.t,#dream select.t{width:100%;box-sizing:border-box;background:#0D1420;border:1px solid #2E3C53;border-radius:10px;color:#EEF3F8;font:inherit;padding:8px 12px}
 #dream input.t:focus,#dream select.t:focus{outline:none;border-color:#E8B33D}
 #dream .sw{width:28px;height:28px;border-radius:50%;border:2px solid #2E3C53;cursor:pointer;padding:0}
@@ -4479,13 +4504,28 @@
                 }
                 if (st.err) h += `<div class="card err">${esc(st.err)}</div>`;
                 if (st.roster.length) {
-                    const bats = cur().roster.batters, keyOf = (role, p) => role + ':' + p.name, tierOf = k => { const r = st.roster.find(x => x.player_key === k); return r ? r.tier : 0; };
-                    const rowB = (p, i) => `<tr><td class="n">${i < 9 ? i + 1 : ''}</td><td>${i < 9 ? esc(p.lpos) : '替補'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('B', p)))}</td><td class="n">${ovrB(p)}</td></tr>`;
+                    const bats = cur().roster.batters, pits = cur().roster.pitchers, keyOf = (role, p) => p._dk || role + ':' + p.name, tierOf = k => { const r = st.roster.find(x => x.player_key === k); return r ? r.tier : 0; };
+                    const rowB = (p, i) => `<tr><td class="n">${i < 9 ? i + 1 : ''}</td><td>${i < 9 ? esc(POS_ZH[p.lpos] || p.lpos) : '替補'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('B', p)))}</td><td class="n">${ovrB(p)}</td></tr>`;
                     const rowP = (p, i) => `<tr><td class="n"></td><td>${i === 0 ? '先發' : '投手'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('P', p)))}</td><td class="n">${ovrP(p)}</td></tr>`;
+                    const home = cur()._home || {}, nameOf = k => { const p = bats.concat(pits).find(q => keyOf(k[0], q) === k); return p ? p.name : k.slice(2); };
+                    const offPos = (k, ps) => { const h0 = home[k]; return h0 && ps !== 'DH' && !canPlay(h0).has(ps) && !(h0.pos === 'IF' && ['1B', '2B', '3B', 'SS'].includes(ps)); };
+                    let luHtml;
+                    if (st.lu) {
+                        const L = st.lu, bk = bats.map(p => keyOf('B', p)), chk = luCheck(L);
+                        luHtml = `<h3>編輯先發打線</h3><div class="muted" style="margin-bottom:8px">選每一棒的球員和守位；每個守位（含指定打擊）各一人。標 ⚠ 的是不熟悉的守位，比賽中守備會變差</div>
+                            <table>${L.order.map((k, i) => `<tr><td class="n">${i + 1}</td>
+                                <td><select class="t s" data-lu="o${i}">${bk.map(q => `<option value="${esc(q)}" ${q === k ? 'selected' : ''}>${esc(nameOf(q))}（${esc(POS_ZH[home[q] && home[q].pos] || (home[q] && home[q].pos) || '')}・${ovrB(bats.find(p => keyOf('B', p) === q))}）</option>`).join('')}</select></td>
+                                <td><select class="t s" data-lu="p${i}">${SLOTS9.map(ps => `<option value="${ps}" ${ps === L.pos[i] ? 'selected' : ''}>${POS_ZH[ps]}</option>`).join('')}</select></td>
+                                <td style="width:20px">${offPos(k, L.pos[i]) ? '⚠' : ''}</td></tr>`).join('')}
+                            <tr><td class="n"></td><td colspan="2"><label class="f" style="margin:6px 0 4px">先發投手</label><select class="t s" data-lu="sp">${pits.map(p => { const q = keyOf('P', p); return `<option value="${esc(q)}" ${q === L.sp ? 'selected' : ''}>${esc(p.name)}（${ovrP(p)}）</option>`; }).join('')}</select></td><td></td></tr></table>
+                            <div class="err">${chk ? esc(chk) : ''}</div>
+                            <div class="row" style="margin-top:12px"><button class="b" data-a="luauto">自動排最強</button><span style="flex:1"></span><button class="b" data-a="lucancel">取消</button>
+                            <button class="b go" data-a="lusave" ${chk || st.busy ? 'disabled' : ''}>儲存先發</button></div>`;
+                    } else luHtml = `<div class="row" style="margin-bottom:8px"><h3 style="flex:1;margin:0">球員名單 <span class="muted">${st.roster.length} 人${st.team && st.team.lineup ? ' · 自訂先發' : ' · 自動排先發'}</span></h3><button class="b" data-a="luedit">編輯先發</button></div>
+                        <table>${bats.map(rowB).join('')}${pits.map(rowP).join('')}</table>`;
                     h += `<div class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1">${badge(st.team || { name: '我的球隊', en: '', hat: '', c1: cur().c1, c2: cur().c2, jersey: cur().jersey })}</div>${st.editing ? '' : '<button class="b" data-a="edit">編輯球隊</button>'}</div>
                         ${st.team ? `<div class="muted" style="margin:-4px 0 12px">應援曲：${esc((MUSIC.SONGS.find(([k]) => k === (st.team.song || '')) || MUSIC.SONGS[0])[1])}</div>` : ''}
-                        <h3>球員名單 <span class="muted">${st.roster.length} 人 · 在選隊畫面的「⭐ 我的球隊」分頁上場</span></h3>
-                        <table>${bats.map(rowB).join('')}${cur().roster.pitchers.map(rowP).join('')}</table></div>`;
+                        ${luHtml}</div>`;
                     const done = st.rounds.filter(r => r.kind === 'draft' && r.pick != null).slice(0, 8);
                     if (done.length) h += `<div class="card"><h3>選秀紀錄</h3><table>${done.map(r => { const c = r.candidates, k = c[r.pick]; return `<tr><td>${new Date(r.picked_at || r.created_at).toLocaleDateString('zh-TW')}</td><td>選了 ${esc(k.player.name)} ${tierTag(k.tier)}</td><td class="muted">沒選：${c.filter((_, i) => i !== r.pick).map(x => esc(x.player.name)).join('、')}</td></tr>`; }).join('')}</table></div>`;
                 }
@@ -4496,12 +4536,15 @@
                 if (a === 'close') return closeSaving();
                 if (a === 'pool') { poolSel = el.dataset.k; return render(); }
                 if (a === 'sw') { form[el.dataset.k] = el.dataset.v; return render(); }
+                if (a === 'luedit') { const T = cur(), k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(p => k(p)), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]) }; return render(); }
+                if (a === 'lucancel') { st.lu = null; return render(); }
+                if (a === 'luauto' && !st.busy) { const T = { roster: {} }; applyRoster(st.roster, T, null); const k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(k), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]), auto: true }; return render(); }
                 if (a === 'edit') { st.editing = true; form = formFrom(st.team); render(); box.scrollTop = 0; return; }
                 if (a === 'cancel') { st.editing = false; form = null; return render(); }
                 if (a === 'slot') {
                     const s = +el.dataset.s; if (st.busy || s === st.slot) return;
                     if (!(await saveIfChanged())) return;      // a half-filled team form is kept, as with ✕
-                    setSlot(s); st.editing = false; form = null; st.err = ''; render(); box.scrollTop = 0; return;
+                    setSlot(s); st.editing = false; st.lu = null; form = null; st.err = ''; render(); box.scrollTop = 0; return;
                 }
                 if (st.busy) return;
                 st.busy = true; st.err = ''; render();
@@ -4512,6 +4555,13 @@
                         const { error } = await sb.from('my_team').upsert(Object.assign({ slot: st.slot, updated_at: new Date().toISOString() }, chk.row)); if (error) throw new Error(error.message);
                         if (!st.roster.length) await call('draft_starter', { players: starterSquad(), team_slot: st.slot });
                         st.editing = false; form = null;
+                    }
+                    else if (a === 'lusave') {
+                        if (luCheck(st.lu)) throw new Error(luCheck(st.lu));
+                        const sb = await CLOUD.client(); if (!sb) throw new Error('無法連線到雲端');
+                        const val = st.lu.auto ? null : { order: st.lu.order, pos: st.lu.pos, sp: st.lu.sp };      // 自動排 then save = go back to the automatic lineup
+                        const { error } = await sb.from('my_team').update({ lineup: val, updated_at: new Date().toISOString() }).eq('slot', st.slot); if (error) throw new Error(error.message);
+                        st.lu = null;
                     }
                     else if (a === 'draw') { const c = drawThree(poolSel); if (c.length < 3) throw new Error('可選的球員不夠了'); await call('draft_open', { pool: poolSel, candidates: c, team_slot: st.slot }); }
                     else if (a === 'pick') await call('draft_pick', { round_id: st.open.id, idx: +el.dataset.i });
@@ -4526,6 +4576,8 @@
                     box = document.createElement('div'); box.id = 'dream'; document.body.appendChild(box);
                     box.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) act(el.dataset.a, el); else if (e.target === box) closeSaving(); });
                     box.addEventListener('input', e => {
+                        const lu = e.target.dataset && e.target.dataset.lu;
+                        if (lu && st.lu) { const v = e.target.value; if (lu === 'sp') st.lu.sp = v; else (lu[0] === 'o' ? st.lu.order : st.lu.pos)[+lu.slice(1)] = v; st.lu.auto = false; return render(); }
                         const f = e.target.dataset && e.target.dataset.f; if (!f || !form) return; form[f] = e.target.value;
                         const chk = formCheck(form), btn = box.querySelector('[data-a="saveteam"]'); if (btn) btn.disabled = !!chk.err || st.busy;
                         const fe = box.querySelector('[data-ferr]'); if (fe) fe.textContent = chk.err && form.name ? chk.err : '';
@@ -4538,7 +4590,7 @@
                 if (!slot && !st.team) { const first = Object.keys(st.teams).map(Number).sort()[0]; if (first) setSlot(first); }      // reopened on an empty slot left from an unfinished 新球隊: show a real team
                 st.busy = false; box.dataset.loaded = '1'; render();
             }
-            function close() { if (box) { box.remove(); box = null; } st.editing = false; form = null; }
+            function close() { if (box) { box.remove(); box = null; } st.editing = false; st.lu = null; form = null; }
             // closing with a filled-in team form keeps it: create the team (or save the edits) first, stay open only if that fails
             async function saveIfChanged() {
                 if (form && !st.busy) {
