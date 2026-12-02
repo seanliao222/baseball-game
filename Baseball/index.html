@@ -4233,12 +4233,13 @@
             const ovrB = b => Math.round((b.con || 50) * 0.42 + (b.pow || 50) * 0.38 + (b.spd || 50) * 0.2);
             const ovrP = p => Math.round((p.vel || 50) * 0.35 + (p.ctrl || 50) * 0.4 + (p.stm || 50) * 0.25);
             const OFS = ['LF', 'CF', 'RF'], IFS = ['1B', '2B', '3B', 'SS'];
-            // a batter's worth at a lineup spot: his rating where he plays (his position, his usual lineup spot, listed alternates, OF / IF utility), less elsewhere
+            // a batter's worth at a lineup spot: his full rating where he plays — his own spot, and anywhere the game lets him play without a fielding
+            // penalty (canPlay: every outfielder covers LF / CF / RF, infielders their neighbouring spots) — and less elsewhere
             function posVal(x, ps) {
                 const b = x.p;
                 if (ps === 'DH' || b.pos === ps || b.lpos === ps || (b.alt || []).includes(ps) || (b.pos === 'OF' && OFS.includes(ps)) || (b.pos === 'IF' && IFS.includes(ps))) return x.ovr;
+                if (canPlay(b).has(ps)) return x.ovr - 0.5;                              // only a tie-break toward the player's own spot
                 if (ps === 'C') return x.ovr - 40;                                       // nobody but a catcher catches
-                if ((ps === 'LF' || ps === 'RF') && (b.pos === 'CF' || b.pos === 'OF')) return x.ovr - 1;
                 if (ps === '1B' && b.pos !== 'C') return x.ovr - 10;
                 return x.ovr - 25;                                                       // so someone who plays the spot starts there unless he is far weaker
             }
