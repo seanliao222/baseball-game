@@ -4261,7 +4261,7 @@
             }
             // st.team / st.roster / st.rounds / st.open always describe the team in slot st.slot; the all* fields hold every slot
             let slot0 = 1; try { slot0 = Math.min(DREAM_SLOTS, Math.max(1, +localStorage.getItem('bb_dream_slot') || 1)); } catch (e) { }
-            const st = { lu: null, slot: slot0, teams: {}, allRoster: [], allRounds: [], roster: [], rounds: [], open: null, tokens: null, signed: false, busy: false, err: '', team: null, editing: false };
+            const st = { lu: null, rel: null, points: 0, slot: slot0, teams: {}, allRoster: [], allRounds: [], roster: [], rounds: [], open: null, tokens: null, signed: false, busy: false, err: '', team: null, editing: false };
             const cur = () => DREAM_TEAMS[st.slot - 1];
             function derive() {
                 st.team = st.teams[st.slot] || null;
@@ -4384,13 +4384,14 @@
             async function load(create) {
                 const sb = create ? await CLOUD.client() : await CLOUD.peek();
                 st.signed = !!sb; if (!sb) return null;
-                const [r1, r2, r3, r4] = await Promise.all([
-                    sb.from('dream_roster').select('slot,player_key,role,tier,player,created_at').order('created_at'),
+                const [r1, r2, r3, r4, r5] = await Promise.all([
+                    sb.from('dream_roster').select('slot,player_key,role,tier,player,created_at,round_id,draft_rounds(kind)').order('created_at'),
                     sb.from('draft_rounds').select('*').order('created_at', { ascending: false }).limit(150),
                     sb.rpc('token_balance'),
-                    sb.from('my_team').select('*').order('slot')]);
+                    sb.from('my_team').select('*').order('slot'),
+                    sb.rpc('dream_points_balance')]);
                 const e1 = r1.error || r2.error || r3.error || r4.error; if (e1) { st.err = e1.message; return sb; }
-                st.allRoster = r1.data; st.allRounds = r2.data; st.tokens = r3.data; st.teams = Object.fromEntries(r4.data.map(t => [t.slot, t])); st.err = '';
+                st.allRoster = r1.data; st.allRounds = r2.data; st.tokens = r3.data; st.points = r5.error ? 0 : r5.data; st.teams = Object.fromEntries(r4.data.map(t => [t.slot, t])); st.err = '';
                 derive(); applyTeams();
                 DREAM_TEAMS.forEach((T, i) => applyRoster(st.allRoster.filter(r => r.slot === i + 1), T, st.teams[i + 1] && st.teams[i + 1].lineup));
                 return sb;
@@ -4400,7 +4401,7 @@
                 const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message);
                 return data;
             }
-            const ERR_ZH = { 'not enough tokens': 'MVP 代幣不足，打贏比賽就能拿到', 'round already open': '還有一輪沒選完', 'starter already given': '已經領過起始球員' };
+            const ERR_ZH = { 'not enough points': '點數不足，滿 5 點才能免費抽', 'starter players cannot be released': '建隊時送的球員不能釋出', 'roster too small': '球隊至少要留 9 名打者和 5 名投手', 'need a catcher': '至少要留一名捕手', 'not enough tokens': 'MVP 代幣不足，打贏比賽就能拿到', 'round already open': '還有一輪沒選完', 'starter already given': '已經領過起始球員' };
 
             // ---------- UI (DOM overlay) ----------
             let box = null;
@@ -4418,6 +4419,8 @@
 #dream .slots button.b{padding:6px 12px;display:flex;align-items:center;gap:6px}
 #dream .slots i{width:12px;height:12px;border-radius:50%;border:2px solid;flex:none}
 #dream .slots .muted{margin-left:4px}
+#dream .tok.pts{background:#142235;border-color:#2B4A6E;color:#8CC4FF}
+#dream input.ck{width:18px;height:18px;accent-color:#E8B33D;margin:0;cursor:pointer}
 #dream .x{background:none;border:1px solid #2E3C53;color:#93A6BD;border-radius:8px;width:36px;height:36px;font-size:18px;cursor:pointer}
 #dream .card{background:#131A26;border:1px solid #232F42;border-radius:14px;padding:16px;margin-bottom:12px}
 #dream .muted{color:#93A6BD;font-size:13px}
@@ -4459,10 +4462,18 @@
             const posOf = (role, p) => role === 'B' ? (p.pos || '') + (p.bats ? ' · ' + (p.bats === 'L' ? '左打' : p.bats === 'S' ? '左右開弓' : '右打') : '') : (p.throws === 'L' ? '左投' : '右投');
             let poolSel = 'ANY';
 
+            function relCheck() {       // same limits as the database's dream_release
+                if (!st.rel) return '';
+                const left = st.roster.filter(r => !st.rel.has(r.player_key)), B = left.filter(r => r.role === 'B'), P = left.filter(r => r.role === 'P');
+                if (B.length < 9) return '打者至少要留 9 名';
+                if (P.length < 5) return '投手至少要留 5 名';
+                if (st.roster.some(r => r.role === 'B' && r.player.pos === 'C') && !B.some(r => r.player.pos === 'C')) return '至少要留一名捕手';
+                return '';
+            }
             function render() {
                 if (!box) return;
                 const tok = st.tokens == null ? '—' : st.tokens;
-                let h = `<div class="wrap"><div class="top"><h2>${esc(st.team ? st.team.name : Object.keys(st.teams).length ? '新球隊' : '我的球隊')}</h2><span class="tok">MVP 代幣 ${tok}</span><button class="x" data-a="close" aria-label="關閉">✕</button></div>`;
+                let h = `<div class="wrap"><div class="top"><h2>${esc(st.team ? st.team.name : Object.keys(st.teams).length ? '新球隊' : '我的球隊')}</h2><span class="tok">MVP 代幣 ${tok}</span><span class="tok pts" title="釋出球員或選秀都不要可得點數，5 點換一次免費選秀">點數 ${st.points || 0}</span><button class="x" data-a="close" aria-label="關閉">✕</button></div>`;
                 const made = Object.values(st.teams).sort((a, b) => a.slot - b.slot), free = [1, 2, 3, 4, 5].find(s => !st.teams[s]);
                 if (made.length) h += `<div class="slots">${made.map(t => `<button class="b ${t.slot === st.slot ? 'on' : ''}" data-a="slot" data-s="${t.slot}"><i style="background:${t.c1};border-color:${t.c2}"></i>${esc(t.name)}</button>`).join('')}` +
                     (free ? `<button class="b ${!st.team ? 'on' : ''}" data-a="slot" data-s="${!st.team ? st.slot : free}">＋ 新球隊</button>` : '') + `<span class="muted">${made.length} / ${DREAM_SLOTS} 隊</span></div>`;
@@ -4492,14 +4503,16 @@
                         <div class="muted" style="margin-top:8px;font-size:12px">按 ✕ 關閉時也會自動儲存。球隊存在這個瀏覽器裡：換手機、換瀏覽器、用無痕模式或清除網站資料就看不到</div></div>`;
                 } else if (st.open) {
                     const c = st.open.candidates;
-                    h += `<div class="card"><h3>三選一：選一位帶走</h3><div class="muted">另外兩位會留在選秀紀錄裡</div><div class="three">` +
+                    h += `<div class="card"><h3>三選一：選一位帶走</h3><div class="muted">沒選的會留在選秀紀錄裡</div><div class="three">` +
                         c.map((x, i) => `<div class="cand"><div>${tierTag(x.tier)}</div><div class="nm">${esc(x.player.name)}</div><div class="muted">${esc(x.team)} · ${esc(posOf(x.role, x.player))}</div>
                             <div class="ovr" style="color:${TIERS[x.tier].col}">${x.ovr}</div><div class="stat">${esc(statLine(x.role, x.player))}</div>
-                            <button class="b go" data-a="pick" data-i="${i}" ${st.busy ? 'disabled' : ''}>選他</button></div>`).join('') + `</div></div>`;
+                            <button class="b go" data-a="pick" data-i="${i}" ${st.busy ? 'disabled' : ''}>選他</button></div>`).join('') + `</div>
+                        <div class="row" style="margin-top:12px"><span class="muted" style="flex:1">都不喜歡？可以都不要，代幣不退，但送你 1 點（5 點換一次免費選秀）</span><button class="b" data-a="skip" ${st.busy ? 'disabled' : ''}>都不要（+1 點）</button></div></div>`;
                 } else {
                     h += `<div class="card"><h3>選秀</h3><div class="muted">花 1 枚 MVP 代幣，抽出 3 名球員，選 1 名加入你的球隊。等級機率：普通 60%、好手 28%、明星 10%、傳奇 2%</div>
                         <div class="row" style="margin-top:12px">${[['ANY', '不限'], ['B', '打者'], ['P', '投手']].map(([k, l]) => `<button class="b ${poolSel === k ? 'on' : ''}" data-a="pool" data-k="${k}">${l}</button>`).join('')}
-                        <span style="flex:1"></span><button class="b go" data-a="draw" ${st.busy || !(st.tokens > 0) ? 'disabled' : ''}>開始選秀（1 代幣）</button></div>
+                        <span style="flex:1"></span>${(st.points || 0) >= 5 ? `<button class="b" data-a="drawpts" ${st.busy ? 'disabled' : ''}>用點數選秀（5 點）</button>` : ''}<button class="b go" data-a="draw" ${st.busy || !(st.tokens > 0) ? 'disabled' : ''}>開始選秀（1 代幣）</button></div>
+                        <div class="muted" style="margin-top:10px">點數 ${st.points || 0} / 5：釋出選秀來的球員可換點數（普通 1、好手 2、明星 5、傳奇 15），選秀時都不要也送 1 點；滿 5 點換一次免費選秀。點數是所有球隊共用的</div>
                         <div class="muted" style="margin-top:10px">拿代幣：打贏比賽，簡單 1 枚、普通 2 枚、困難 3 枚；完封再 +1，打滿 9 局再 +1。代幣是所有球隊共用的</div></div>`;
                 }
                 if (st.err) h += `<div class="card err">${esc(st.err)}</div>`;
@@ -4510,7 +4523,18 @@
                     const home = cur()._home || {}, nameOf = k => { const p = bats.concat(pits).find(q => keyOf(k[0], q) === k); return p ? p.name : k.slice(2); };
                     const offPos = (k, ps) => { const h0 = home[k]; return h0 && ps !== 'DH' && !canPlay(h0).has(ps) && !(h0.pos === 'IF' && ['1B', '2B', '3B', 'SS'].includes(ps)); };
                     let luHtml;
-                    if (st.lu) {
+                    if (st.rel) {
+                        const PTS = [1, 2, 5, 15], can = r => !!(r.draft_rounds && r.draft_rounds.kind === 'draft');
+                        const rows = st.roster.slice().sort((a, b) => a.role.localeCompare(b.role) || can(b) - can(a) || a.tier - b.tier);
+                        const sel = rows.filter(r => st.rel.has(r.player_key)), got = sel.reduce((n, r) => n + PTS[r.tier], 0), chk = relCheck();
+                        luHtml = `<h3>釋出球員換點數</h3><div class="muted" style="margin-bottom:8px">勾選要釋出的球員：普通 1 點、好手 2 點、明星 5 點、傳奇 15 點，滿 5 點換一次免費選秀。建隊時送的球員不能釋出；球隊至少要留 9 名打者（含捕手）和 5 名投手</div>
+                            <table>${rows.map(r => `<tr><td style="width:24px">${can(r) ? `<input type="checkbox" class="ck" data-rel="${esc(r.player_key)}" ${st.rel.has(r.player_key) ? 'checked' : ''} aria-label="釋出 ${esc(r.player.name)}">` : ''}</td>
+                                <td>${r.role === 'B' ? esc(POS_ZH[r.player.pos] || r.player.pos || '') : '投手'}</td><td>${esc(r.player.name)} ${tierTag(r.tier)}</td>
+                                <td class="n">${r.role === 'B' ? ovrB(r.player) : ovrP(r.player)}</td><td class="n">${can(r) ? '+' + PTS[r.tier] + ' 點' : '建隊球員'}</td></tr>`).join('')}</table>
+                            <div class="err">${chk ? esc(chk) : ''}</div>
+                            <div class="row" style="margin-top:12px"><span class="muted" style="flex:1">已選 ${sel.length} 人，可得 ${got} 點（釋出後共 ${(st.points || 0) + got} 點）</span><button class="b" data-a="relcancel">取消</button>
+                            <button class="b go" data-a="relsave" ${!sel.length || chk || st.busy ? 'disabled' : ''}>釋出</button></div>`;
+                    } else if (st.lu) {
                         const L = st.lu, bk = bats.map(p => keyOf('B', p)), chk = luCheck(L);
                         luHtml = `<h3>編輯先發打線</h3><div class="muted" style="margin-bottom:8px">選每一棒的球員和守位；每個守位（含指定打擊）各一人。標 ⚠ 的是不熟悉的守位，比賽中守備會變差</div>
                             <table>${L.order.map((k, i) => `<tr><td class="n">${i + 1}</td>
@@ -4521,13 +4545,13 @@
                             <div class="err">${chk ? esc(chk) : ''}</div>
                             <div class="row" style="margin-top:12px"><button class="b" data-a="luauto">自動排最強</button><span style="flex:1"></span><button class="b" data-a="lucancel">取消</button>
                             <button class="b go" data-a="lusave" ${chk || st.busy ? 'disabled' : ''}>儲存先發</button></div>`;
-                    } else luHtml = `<div class="row" style="margin-bottom:8px"><h3 style="flex:1;margin:0">球員名單 <span class="muted">${st.roster.length} 人${st.team && st.team.lineup ? ' · 自訂先發' : ' · 自動排先發'}</span></h3><button class="b" data-a="luedit">編輯先發</button></div>
+                    } else luHtml = `<div class="row" style="margin-bottom:8px"><h3 style="flex:1;margin:0">球員名單 <span class="muted">${st.roster.length} 人${st.team && st.team.lineup ? ' · 自訂先發' : ' · 自動排先發'}</span></h3><button class="b" data-a="relopen">釋出球員</button><button class="b" data-a="luedit">編輯先發</button></div>
                         <table>${bats.map(rowB).join('')}${pits.map(rowP).join('')}</table>`;
                     h += `<div class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1">${badge(st.team || { name: '我的球隊', en: '', hat: '', c1: cur().c1, c2: cur().c2, jersey: cur().jersey })}</div>${st.editing ? '' : '<button class="b" data-a="edit">編輯球隊</button>'}</div>
                         ${st.team ? `<div class="muted" style="margin:-4px 0 12px">應援曲：${esc((MUSIC.SONGS.find(([k]) => k === (st.team.song || '')) || MUSIC.SONGS[0])[1])}</div>` : ''}
                         ${luHtml}</div>`;
                     const done = st.rounds.filter(r => r.kind === 'draft' && r.pick != null).slice(0, 8);
-                    if (done.length) h += `<div class="card"><h3>選秀紀錄</h3><table>${done.map(r => { const c = r.candidates, k = c[r.pick]; return `<tr><td>${new Date(r.picked_at || r.created_at).toLocaleDateString('zh-TW')}</td><td>選了 ${esc(k.player.name)} ${tierTag(k.tier)}</td><td class="muted">沒選：${c.filter((_, i) => i !== r.pick).map(x => esc(x.player.name)).join('、')}</td></tr>`; }).join('')}</table></div>`;
+                    if (done.length) h += `<div class="card"><h3>選秀紀錄</h3><table>${done.map(r => { const c = r.candidates, k = c[r.pick]; if (!k) return `<tr><td>${new Date(r.picked_at || r.created_at).toLocaleDateString('zh-TW')}</td><td>都不要（+1 點）</td><td class="muted">${c.map(x => esc(x.player.name)).join('、')}</td></tr>`; return `<tr><td>${new Date(r.picked_at || r.created_at).toLocaleDateString('zh-TW')}</td><td>選了 ${esc(k.player.name)} ${tierTag(k.tier)}</td><td class="muted">沒選：${c.filter((_, i) => i !== r.pick).map(x => esc(x.player.name)).join('、')}</td></tr>`; }).join('')}</table></div>`;
                 }
                 h += `</div>`;
                 box.innerHTML = h;
@@ -4536,15 +4560,20 @@
                 if (a === 'close') return closeSaving();
                 if (a === 'pool') { poolSel = el.dataset.k; return render(); }
                 if (a === 'sw') { form[el.dataset.k] = el.dataset.v; return render(); }
-                if (a === 'luedit') { const T = cur(), k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(p => k(p)), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]) }; return render(); }
+                if (a === 'luedit') { st.rel = null; const T = cur(), k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(p => k(p)), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]) }; return render(); }
                 if (a === 'lucancel') { st.lu = null; return render(); }
+                if (a === 'relopen') { st.lu = null; st.rel = new Set(); return render(); }
+                if (a === 'relcancel') { st.rel = null; return render(); }
+                if (a === 'skip' && st.open && st.open.candidates.some(x => x.tier >= 2) && !confirm('裡面有明星或傳奇級球員，確定都不要嗎？')) return;
+                if (a === 'relsave' && st.rel) { const n = st.rel.size, got = st.roster.filter(r => st.rel.has(r.player_key)).reduce((t, r) => t + [1, 2, 5, 15][r.tier], 0);
+                    if (!n || relCheck() || !confirm(`確定釋出 ${n} 名球員、換 ${got} 點嗎？`)) return; }
                 if (a === 'luauto' && !st.busy) { const T = { roster: {} }; applyRoster(st.roster, T, null); const k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(k), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]), auto: true }; return render(); }
                 if (a === 'edit') { st.editing = true; form = formFrom(st.team); render(); box.scrollTop = 0; return; }
                 if (a === 'cancel') { st.editing = false; form = null; return render(); }
                 if (a === 'slot') {
                     const s = +el.dataset.s; if (st.busy || s === st.slot) return;
                     if (!(await saveIfChanged())) return;      // a half-filled team form is kept, as with ✕
-                    setSlot(s); st.editing = false; st.lu = null; form = null; st.err = ''; render(); box.scrollTop = 0; return;
+                    setSlot(s); st.editing = false; st.lu = null; st.rel = null; form = null; st.err = ''; render(); box.scrollTop = 0; return;
                 }
                 if (st.busy) return;
                 st.busy = true; st.err = ''; render();
@@ -4564,7 +4593,10 @@
                         st.lu = null;
                     }
                     else if (a === 'draw') { const c = drawThree(poolSel); if (c.length < 3) throw new Error('可選的球員不夠了'); await call('draft_open', { pool: poolSel, candidates: c, team_slot: st.slot }); }
+                    else if (a === 'drawpts') { const c = drawThree(poolSel); if (c.length < 3) throw new Error('可選的球員不夠了'); await call('draft_open', { pool: poolSel, candidates: c, team_slot: st.slot, use_points: true }); }
                     else if (a === 'pick') await call('draft_pick', { round_id: st.open.id, idx: +el.dataset.i });
+                    else if (a === 'skip') await call('draft_pick', { round_id: st.open.id, idx: -1 });
+                    else if (a === 'relsave') { await call('dream_release', { team_slot: st.slot, keys: [...st.rel] }); st.rel = null; }
                 } catch (e) { st.err = ERR_ZH[e.message] || ('出錯了：' + e.message); }
                 try { await load(true); } catch (e) { st.err = st.err || ('讀取失敗：' + e.message); }
                 st.busy = false; render();
@@ -4576,6 +4608,8 @@
                     box = document.createElement('div'); box.id = 'dream'; document.body.appendChild(box);
                     box.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) act(el.dataset.a, el); else if (e.target === box) closeSaving(); });
                     box.addEventListener('input', e => {
+                        const rk = e.target.dataset && e.target.dataset.rel;
+                        if (rk != null && st.rel) { if (e.target.checked) st.rel.add(rk); else st.rel.delete(rk); return render(); }
                         const lu = e.target.dataset && e.target.dataset.lu;
                         if (lu && st.lu) { const v = e.target.value; if (lu === 'sp') st.lu.sp = v; else (lu[0] === 'o' ? st.lu.order : st.lu.pos)[+lu.slice(1)] = v; st.lu.auto = false; return render(); }
                         const f = e.target.dataset && e.target.dataset.f; if (!f || !form) return; form[f] = e.target.value;
@@ -4590,7 +4624,7 @@
                 if (!slot && !st.team) { const first = Object.keys(st.teams).map(Number).sort()[0]; if (first) setSlot(first); }      // reopened on an empty slot left from an unfinished 新球隊: show a real team
                 st.busy = false; box.dataset.loaded = '1'; render();
             }
-            function close() { if (box) { box.remove(); box = null; } st.editing = false; st.lu = null; form = null; }
+            function close() { if (box) { box.remove(); box = null; } st.editing = false; st.lu = null; st.rel = null; form = null; }
             // closing with a filled-in team form keeps it: create the team (or save the edits) first, stay open only if that fails
             async function saveIfChanged() {
                 if (form && !st.busy) {
