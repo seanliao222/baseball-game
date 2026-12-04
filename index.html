@@ -274,6 +274,9 @@
 
         #mp-overlay { overflow-y: auto; }
 
+        /* the * rule above sets touch-action: none for the game canvas; the scrolling panels need finger scrolling back */
+        #mp-overlay, #mp-overlay *, #dream, #dream * { touch-action: pan-y; }
+
         #mp-overlay .mp-sub { font-size: 14px; color: #9fb0cc; margin-top: 4px; }
 
         #mp-overlay .mp-row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
