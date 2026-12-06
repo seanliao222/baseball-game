@@ -274,6 +274,9 @@
 
         #mp-overlay { overflow-y: auto; }
 
+        /* the * rule above sets touch-action: none for the game canvas; the scrolling panels need finger scrolling back */
+        #mp-overlay, #mp-overlay *, #dream, #dream * { touch-action: pan-y; }
+
         #mp-overlay .mp-sub { font-size: 14px; color: #9fb0cc; margin-top: 4px; }
 
         #mp-overlay .mp-row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
@@ -827,7 +830,7 @@
                 ],
                 batters: [
                     { name: '鈴木誠也', bats: 'R', throws: 'R', pos: 'OF', avg: '.270', hr: 26, rbi: 86, con: 68, pow: 83, spd: 52, obp: 0.368, slg: 0.473 },
-                    { name: '大谷翔平', bats: 'L', throws: 'R', pos: 'DH', avg: '.275', hr: 30, rbi: 81, con: 70, pow: 90, spd: 73, obp: 0.377, slg: 0.512 },
+                    { name: '大谷翔平', bats: 'L', throws: 'R', pos: 'DH', avg: '.275', hr: 30, rbi: 81, con: 82, pow: 98, spd: 74, obp: 0.377, slg: 0.512 },
                     { name: '源田壮亮', bats: 'L', throws: 'R', pos: 'IF', avg: '.272', hr: 17, rbi: 25, con: 69, pow: 77, spd: 52, obp: 0.351, slg: 0.447, est: 1 },
                     { name: '村上宗隆', bats: 'L', throws: 'R', pos: 'IF', avg: '.207', hr: 35, rbi: 77, con: 45, pow: 92, spd: 49, obp: 0.347, slg: 0.478 },
                     { name: '岡本和真', bats: 'R', throws: 'R', pos: 'IF', avg: '.232', hr: 33, rbi: 92, con: 54, pow: 86, spd: 47, obp: 0.310, slg: 0.452 },
@@ -1688,7 +1691,7 @@
             },
             'PIT': {
                 pitchers: [
-                    { name: 'P.Skenes', throws: 'R', vel: 97, ctrl: 69, stm: 71, era: '3.82', k: 200, pitches: [{ id: 0, lv: 5 }, { id: 3, lv: 6 }, { id: 5, lv: 6 }, { id: 8, lv: 3 }, { id: 6, lv: 4 }, { id: 2, lv: 6 }], num: 30 },
+                    { name: 'P.Skenes', throws: 'R', vel: 97, ctrl: 80, stm: 80, era: '3.82', k: 200, pitches: [{ id: 0, lv: 5 }, { id: 3, lv: 6 }, { id: 5, lv: 6 }, { id: 8, lv: 3 }, { id: 6, lv: 4 }, { id: 2, lv: 6 }], num: 30 },
                     { name: 'B.Chandler', throws: 'R', vel: 98, ctrl: 50, stm: 67, era: '4.50', k: 140, pitches: [{ id: 0, lv: 6 }, { id: 2, lv: 4 }, { id: 5, lv: 5 }, { id: 8, lv: 3 }], num: 36 },
                     { name: 'J.Jones', throws: 'R', vel: 98, ctrl: 67, stm: 63, era: '3.72', k: 123, pitches: [{ id: 0, lv: 6 }, { id: 2, lv: 6 }, { id: 5, lv: 6 }, { id: 4, lv: 6 }], num: 17 },
                     { name: 'M.Montgomery', throws: 'L', vel: 98, ctrl: 61, stm: 48, era: '2.88', k: 105, pitches: [{ id: 0, lv: 6 }, { id: 8, lv: 6 }, { id: 2, lv: 6 }, { id: 4, lv: 6 }], num: 46 },
@@ -1826,7 +1829,7 @@
                     { name: 'T.Glasnow', throws: 'R', vel: 96, ctrl: 65, stm: 49, era: '3.53', k: 98, pitches: [{ id: 0, lv: 5 }, { id: 4, lv: 6 }, { id: 8, lv: 5 }, { id: 2, lv: 6 }], num: 31 }
                 ],
                 batters: [
-                    { name: '大谷 翔平', lpos: 'DH', bats: 'L', throws: 'R', pos: 'TWP', avg: '.275', hr: 30, rbi: 81, con: 70, pow: 92, spd: 69, obp: 0.377, slg: 0.512, num: 17 },
+                    { name: '大谷 翔平', lpos: 'DH', bats: 'L', throws: 'R', pos: 'TWP', avg: '.275', hr: 30, rbi: 81, con: 82, pow: 98, spd: 74, obp: 0.377, slg: 0.512, num: 17 },
                     { name: 'M.Muncy', lpos: '3B', bats: 'L', throws: 'R', pos: '3B', avg: '.252', hr: 29, rbi: 76, con: 61, pow: 92, spd: 54, obp: 0.348, slg: 0.490, num: 13 },
                     { name: 'A.Pages', lpos: 'CF', bats: 'R', throws: 'R', pos: 'CF', avg: '.274', hr: 23, rbi: 85, con: 72, pow: 86, spd: 67, obp: 0.343, slg: 0.468, num: 44 },
                     { name: 'F.Freeman', lpos: '1B', bats: 'L', throws: 'R', pos: '1B', avg: '.288', hr: 16, rbi: 70, con: 78, pow: 77, spd: 56, obp: 0.362, slg: 0.430, num: 5 },
@@ -3417,7 +3420,25 @@
             return { isPitcher, sideIdx, teamDataIdx, roster, availIndices, slots, panelW, panelH, px, py, tabs, runMode, pickRunner };
         }
 
-        // ── computer manager: pull the pitcher when he is getting shelled, is worn out, or the game is slipping away ──
+        // a pitcher's job: 'SP' starter, 'RP' middle relief, 'CL' closer. A 我的球隊 team sets it in its lineup editor (p._role);
+        // everywhere else a stamina of 60+ makes a starter, and each team's best reliever (velocity + control) is its closer
+        const CLOSER_OF = new WeakMap();
+        function pRole(team, p) {
+            if (p._role) return p._role;
+            if (p.stm >= 60) return 'SP';
+            const P = team.roster.pitchers;
+            if (!CLOSER_OF.has(P)) { const rp = P.filter(q => q.stm < 60); CLOSER_OF.set(P, rp.length ? rp.reduce((a, b) => (b.vel + b.ctrl > a.vel + a.ctrl ? b : a)) : null); }
+            return CLOSER_OF.get(P) === p ? 'CL' : 'RP';
+        }
+        // a 我的球隊 team's rotation: each new game starts the next man in it (the count is kept on this device)
+        function rotateStarter(T) {
+            if (!T || !T.dream || !T._rotList || T._rotList.length < 2) return;
+            let n = 0; try { n = +localStorage.getItem('dreamRot' + T.slot) || 0; localStorage.setItem('dreamRot' + T.slot, String(n + 1)); } catch (e) { }
+            const P = T.roster.pitchers, i = P.indexOf(T._rotList[n % T._rotList.length]);
+            if (i > 0) P.unshift(P.splice(i, 1)[0]);
+        }
+
+        // ── computer manager: pull the pitcher when he is getting shelled, is worn out, or the game is slipping away; the closer protects a late lead ──
         function aiPitchingChange() {
             if (MP.active || G.scr !== SCR.GAME || !playerBatting()) return;           // only when the COMPUTER is pitching
             const ps = G.half === 0 ? 1 : 0, bs = 1 - ps;                              // pitching side / batting side
@@ -3432,14 +3453,21 @@
             if (shelled) reason = '被打爆';
             else if (pc >= 25 && exhausted) reason = '體力不支';
             else if (deficit >= 8 && runsApp >= 4 && G.inning >= 4 && load >= cur.stm * 0.6) reason = '落後太多';
-            if (!reason) return;
             const avail = [];
             for (let i = 0; i < roster.length; i++) if (!G.usedPitchers[ps][i] && i !== G.pitchers[ps]) avail.push(i);
             if (!avail.length) return;
-            // best arm available (control + velocity, a little stamina early in the game; ERA as a tiebreak)
+            const role = i => pRole(team, roster[i]);
+            // save spot: the last inning (or later), leading by 1-3, nobody on and nobody out yet
+            const lead = -deficit, closer = avail.find(i => role(i) === 'CL');
+            const save = closer != null && pRole(team, cur) !== 'CL' && G.inning >= (G.maxInn || 9) && lead >= 1 && lead <= 3 && G.outs === 0 && !G.runners.some(r => r);
+            if (save) reason = '關門';
+            if (!reason) return;
+            // best arm available (control + velocity, a little stamina early in the game; ERA as a tiebreak); middle relievers first,
+            // then the other starters, the closer last (he is kept for a save)
             const score = i => { const p = roster[i]; return p.ctrl * 0.4 + p.vel * 0.4 + (G.inning <= 5 ? p.stm * 0.2 : 0) - parseFloat(p.era) * 3; };
-            avail.sort((a, b) => score(b) - score(a));
-            const next = avail[0];
+            const rank = i => ({ RP: 0, SP: 1, CL: 2 })[role(i)];
+            avail.sort((a, b) => rank(a) - rank(b) || score(b) - score(a));
+            const next = save ? closer : avail[0];
             G.pcBy[ps][G.pitchers[ps]] = pc;
             G.pitchers[ps] = next; G.pitchCounts[ps] = 0; G.usedPitchers[ps][next] = true;
             G.pApp[ps] = { runs0: G.score[bs], hits: 0, bf: 0 };
@@ -4303,24 +4331,40 @@
                 if (!L) return '';
                 if (new Set(L.order).size !== 9) return '同一位球員不能排兩棒';
                 const miss = SLOTS9.filter(ps => !L.pos.includes(ps)); if (miss.length) return '每個守位都要有人：缺 ' + miss.map(ps => POS_ZH[ps]).join('、');
+                if (L.staff) {
+                    const v = Object.values(L.staff), S = v.filter(x => x[0] === 'S');
+                    if (!S.length) return '至少要排一位先發投手';
+                    if (new Set(S).size !== S.length) return '同一個先發順位不能排兩個人';
+                    if (v.filter(x => x === 'CL').length > 1) return '救援投手只能排一位';
+                }
                 return '';
             }
+            // the lineup editor's pitching staff: player key -> 'S1'..'S5' (rotation spot), 'RP' (middle relief) or 'CL' (closer)
+            const ROLE_OPTS = [['S1', '先發 1'], ['S2', '先發 2'], ['S3', '先發 3'], ['S4', '先發 4'], ['S5', '先發 5'], ['RP', '中繼'], ['CL', '救援']];
+            const ROLE_ZH = { SP: '先發', RP: '中繼', CL: '救援' };
+            const staffOf = T => Object.fromEntries(T.roster.pitchers.map(p => { const i = (T._rotList || []).indexOf(p); return [p._dk || p.name, i >= 0 ? 'S' + (i + 1) : p._role === 'CL' ? 'CL' : 'RP']; }));
+            const staffRot = s => Object.keys(s).filter(k => s[k][0] === 'S').sort((a, b) => s[a].localeCompare(s[b]));
             let POOL = null;
+            if (location.hostname === 'localhost') window.__dreamPool = () => pool();      // local testing only: lets the tier sync script read the ranking
 
-            // every player in the game, once (the best-rated copy when a player appears on several teams), with a tier by percentile within batters / pitchers
+            // every player in the game, once (the best-rated copy when a player appears on several teams), with a tier by percentile within his own
+            // league (中職 / 日職 / MLB / WBC / 亞冠) and his own job: batters, starters, middle relievers and closers are each ranked on their own
             function pool() {
                 if (POOL) return POOL;
                 const best = {};
                 TEAMS.forEach(t => {
                     if (t.dream) return;
-                    t.roster.batters.forEach(b => { const k = 'B:' + b.name, o = ovrB(b); if (!best[k] || o > best[k].ovr) best[k] = { key: k, role: 'B', ovr: o, team: t.abbr, p: b }; });
-                    t.roster.pitchers.forEach(p => { const k = 'P:' + p.name, o = ovrP(p); if (!best[k] || o > best[k].ovr) best[k] = { key: k, role: 'P', ovr: o, team: t.abbr, p }; });
+                    t.roster.batters.forEach(b => { const k = 'B:' + b.name, o = ovrB(b); if (!best[k] || o > best[k].ovr) best[k] = { key: k, role: 'B', ovr: o, team: t.abbr, lg: t.lg, p: b }; });
+                    t.roster.pitchers.forEach(p => { const k = 'P:' + p.name, o = ovrP(p); if (!best[k] || o > best[k].ovr) best[k] = { key: k, role: 'P', prole: pRole(t, p), ovr: o, team: t.abbr, lg: t.lg, p }; });
                 });
-                const all = Object.values(best);
-                ['B', 'P'].forEach(r => {
-                    const L = all.filter(x => x.role === r).sort((a, b) => b.ovr - a.ovr), n = L.length;
-                    L.forEach((x, i) => { const q = i / n; x.tier = q < 0.03 ? 3 : q < 0.15 ? 2 : q < 0.45 ? 1 : 0; });
+                const all = Object.values(best), groups = {};
+                all.forEach(x => { const g = x.lg + ':' + (x.prole || 'B'); (groups[g] = groups[g] || []).push(x); });
+                Object.values(groups).forEach(L => {
+                    L.sort((a, b) => b.ovr - a.ovr);
+                    L.forEach((x, i) => { const q = i / L.length; x.tier = q < 0.03 ? 3 : q < 0.15 ? 2 : q < 0.45 ? 1 : 0; });
                 });
+                const LEGENDS = ['廖宣皓', '廖宣瑜', '廖奕翔', '廖祐霆'];      // always 傳奇, whatever their rating percentile
+                all.forEach(x => { if (LEGENDS.includes(x.p.name)) x.tier = 3; });
                 POOL = { all, byKey: Object.fromEntries(all.map(x => [x.key, x])) };
                 return POOL;
             }
@@ -4376,8 +4420,21 @@
                 }
                 const used = new Set(order.map(o => o.x));
                 const bats = order.map(o => Object.assign(o.x.p, { lpos: o.ps })).concat(B.filter(x => !used.has(x)).map(x => { delete x.p.lpos; return x.p; }));
-                if (lineupOK(saved, B, Pz) && saved.sp) { const i = Pz.findIndex(x => x.key === saved.sp); Pz.unshift(Pz.splice(i, 1)[0]); }
-                T.roster.batters = bats; T.roster.pitchers = Pz.map(x => x.p); T._home = Object.fromEntries(B.concat(Pz).map(x => [x.key, x.home]));
+                // pitching staff: the saved rotation (up to 5) and closer, or by default the best five starters (stamina 60+) and the best reliever
+                const has = k => Pz.some(x => x.key === k), byKey = k => Pz.find(x => x.key === k);
+                let rot = Pz.filter(x => x.p.stm >= 60).slice(0, 5).map(x => x.key);
+                if (!rot.length) rot = [Pz[0].key];
+                const rps = Pz.filter(x => !rot.includes(x.key));
+                let cl = rps.length ? rps.reduce((a, b) => (b.p.vel + b.p.ctrl > a.p.vel + a.p.ctrl ? b : a)).key : null;
+                if (lineupOK(saved, B, Pz)) {
+                    if (Array.isArray(saved.rot) && saved.rot.some(has)) { rot = saved.rot.filter(has).slice(0, 5); cl = has(saved.cl) && !rot.includes(saved.cl) ? saved.cl : null; }
+                    else if (saved.sp) { rot = [saved.sp].concat(rot.filter(k => k !== saved.sp)).slice(0, 5); if (cl === saved.sp) cl = null; }      // a lineup saved before the staff editor
+                }
+                const rest = Pz.filter(x => !rot.includes(x.key) && x.key !== cl);
+                const staff = rot.map(byKey).concat(cl ? [byKey(cl)] : [], rest);
+                staff.forEach(x => Object.defineProperty(x.p, '_role', { value: rot.includes(x.key) ? 'SP' : x.key === cl ? 'CL' : 'RP', configurable: true, writable: true }));
+                T.roster.batters = bats; T.roster.pitchers = staff.map(x => x.p); T._home = Object.fromEntries(B.concat(Pz).map(x => [x.key, x.home]));
+                Object.defineProperty(T, '_rotList', { value: rot.map(k => byKey(k).p), configurable: true, writable: true });
                 return true;
             }
 
@@ -4520,7 +4577,8 @@
                 if (st.roster.length) {
                     const bats = cur().roster.batters, pits = cur().roster.pitchers, keyOf = (role, p) => p._dk || role + ':' + p.name, tierOf = k => { const r = st.roster.find(x => x.player_key === k); return r ? r.tier : 0; };
                     const rowB = (p, i) => `<tr><td class="n">${i < 9 ? i + 1 : ''}</td><td>${i < 9 ? esc(POS_ZH[p.lpos] || p.lpos) : '替補'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('B', p)))}</td><td class="n">${ovrB(p)}</td></tr>`;
-                    const rowP = (p, i) => `<tr><td class="n"></td><td>${i === 0 ? '先發' : '投手'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('P', p)))}</td><td class="n">${ovrP(p)}</td></tr>`;
+                    const rotL = cur()._rotList || [], pitsShown = rotL.concat(pits.filter(p => !rotL.includes(p) && p._role === 'CL'), pits.filter(p => !rotL.includes(p) && p._role !== 'CL'));
+                    const rowP = p => { const ri = rotL.indexOf(p); return `<tr><td class="n">${ri >= 0 ? ri + 1 : ''}</td><td>${ri >= 0 ? '先發' : ROLE_ZH[p._role] || '中繼'}</td><td>${esc(p.name)} ${tierTag(tierOf(keyOf('P', p)))}</td><td class="n">${ovrP(p)}</td></tr>`; };
                     const home = cur()._home || {}, nameOf = k => { const p = bats.concat(pits).find(q => keyOf(k[0], q) === k); return p ? p.name : k.slice(2); };
                     const offPos = (k, ps) => { const h0 = home[k]; return h0 && ps !== 'DH' && !canPlay(h0).has(ps) && !(h0.pos === 'IF' && ['1B', '2B', '3B', 'SS'].includes(ps)); };
                     let luHtml;
@@ -4541,12 +4599,15 @@
                                 <td><select class="t s" data-lu="o${i}">${bk.map(q => `<option value="${esc(q)}" ${q === k ? 'selected' : ''}>${esc(nameOf(q))}（${esc(POS_ZH[home[q] && home[q].pos] || (home[q] && home[q].pos) || '')}・${ovrB(bats.find(p => keyOf('B', p) === q))}）</option>`).join('')}</select></td>
                                 <td><select class="t s" data-lu="p${i}">${SLOTS9.map(ps => `<option value="${ps}" ${ps === L.pos[i] ? 'selected' : ''}>${POS_ZH[ps]}</option>`).join('')}</select></td>
                                 <td style="width:20px">${offPos(k, L.pos[i]) ? '⚠' : ''}</td></tr>`).join('')}
-                            <tr><td class="n"></td><td colspan="2"><label class="f" style="margin:6px 0 4px">先發投手</label><select class="t s" data-lu="sp">${pits.map(p => { const q = keyOf('P', p); return `<option value="${esc(q)}" ${q === L.sp ? 'selected' : ''}>${esc(p.name)}（${ovrP(p)}）</option>`; }).join('')}</select></td><td></td></tr></table>
+                            </table>
+                            <h3 style="margin-top:16px">投手群</h3><div class="muted" style="margin-bottom:8px">先發輪值最多 5 人，每場比賽輪下一位先發；救援投手在最後一局領先 1～3 分時上場關門；其他人是中繼</div>
+                            <table>${pitsShown.map(p => { const q = keyOf('P', p); return `<tr><td>${esc(p.name)} ${tierTag(tierOf(q))}</td><td class="n">${ovrP(p)}</td><td class="muted">體力 ${p.stm}</td>
+                                <td><select class="t s" data-lu="r:${esc(q)}" aria-label="${esc(p.name)} 的角色">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${L.staff && L.staff[q] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`; }).join('')}</table>
                             <div class="err">${chk ? esc(chk) : ''}</div>
                             <div class="row" style="margin-top:12px"><button class="b" data-a="luauto">自動排最強</button><span style="flex:1"></span><button class="b" data-a="lucancel">取消</button>
                             <button class="b go" data-a="lusave" ${chk || st.busy ? 'disabled' : ''}>儲存先發</button></div>`;
                     } else luHtml = `<div class="row" style="margin-bottom:8px"><h3 style="flex:1;margin:0">球員名單 <span class="muted">${st.roster.length} 人${st.team && st.team.lineup ? ' · 自訂先發' : ' · 自動排先發'}</span></h3><button class="b" data-a="relopen">釋出球員</button><button class="b" data-a="luedit">編輯先發</button></div>
-                        <table>${bats.map(rowB).join('')}${pits.map(rowP).join('')}</table>`;
+                        <table>${bats.map(rowB).join('')}${pitsShown.map(rowP).join('')}</table>`;
                     h += `<div class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1">${badge(st.team || { name: '我的球隊', en: '', hat: '', c1: cur().c1, c2: cur().c2, jersey: cur().jersey })}</div>${st.editing ? '' : '<button class="b" data-a="edit">編輯球隊</button>'}</div>
                         ${st.team ? `<div class="muted" style="margin:-4px 0 12px">應援曲：${esc((MUSIC.SONGS.find(([k]) => k === (st.team.song || '')) || MUSIC.SONGS[0])[1])}</div>` : ''}
                         ${luHtml}</div>`;
@@ -4560,14 +4621,14 @@
                 if (a === 'close') return closeSaving();
                 if (a === 'pool') { poolSel = el.dataset.k; return render(); }
                 if (a === 'sw') { form[el.dataset.k] = el.dataset.v; return render(); }
-                if (a === 'luedit') { st.rel = null; const T = cur(), k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(p => k(p)), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]) }; return render(); }
+                if (a === 'luedit') { st.rel = null; const T = cur(), k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(p => k(p)), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]), staff: staffOf(T) }; return render(); }
                 if (a === 'lucancel') { st.lu = null; return render(); }
                 if (a === 'relopen') { st.lu = null; st.rel = new Set(); return render(); }
                 if (a === 'relcancel') { st.rel = null; return render(); }
                 if (a === 'skip' && st.open && st.open.candidates.some(x => x.tier >= 2) && !confirm('裡面有明星或傳奇級球員，確定都不要嗎？')) return;
                 if (a === 'relsave' && st.rel) { const n = st.rel.size, got = st.roster.filter(r => st.rel.has(r.player_key)).reduce((t, r) => t + relPts(r), 0);
                     if (!n || relCheck() || !confirm(`確定釋出 ${n} 名球員、換 ${got} 點嗎？`)) return; }
-                if (a === 'luauto' && !st.busy) { const T = { roster: {} }; applyRoster(st.roster, T, null); const k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(k), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]), auto: true }; return render(); }
+                if (a === 'luauto' && !st.busy) { const T = { roster: {} }; applyRoster(st.roster, T, null); const k = p => p._dk || p.name; st.lu = { order: T.roster.batters.slice(0, 9).map(k), pos: T.roster.batters.slice(0, 9).map(p => p.lpos), sp: k(T.roster.pitchers[0]), staff: staffOf(T), auto: true }; return render(); }
                 if (a === 'edit') { st.editing = true; form = formFrom(st.team); render(); box.scrollTop = 0; return; }
                 if (a === 'cancel') { st.editing = false; form = null; return render(); }
                 if (a === 'slot') {
@@ -4588,7 +4649,8 @@
                     else if (a === 'lusave') {
                         if (luCheck(st.lu)) throw new Error(luCheck(st.lu));
                         const sb = await CLOUD.client(); if (!sb) throw new Error('無法連線到雲端');
-                        const val = st.lu.auto ? null : { order: st.lu.order, pos: st.lu.pos, sp: st.lu.sp };      // 自動排 then save = go back to the automatic lineup
+                        const rot = st.lu.staff ? staffRot(st.lu.staff) : [st.lu.sp], cl = st.lu.staff ? Object.keys(st.lu.staff).find(k => st.lu.staff[k] === 'CL') || null : null;
+                        const val = st.lu.auto ? null : { order: st.lu.order, pos: st.lu.pos, sp: rot[0], rot, cl };      // 自動排 then save = go back to the automatic lineup
                         const { error } = await sb.from('my_team').update({ lineup: val, updated_at: new Date().toISOString() }).eq('slot', st.slot); if (error) throw new Error(error.message);
                         st.lu = null;
                     }
@@ -4611,7 +4673,7 @@
                         const rk = e.target.dataset && e.target.dataset.rel;
                         if (rk != null && st.rel) { if (e.target.checked) st.rel.add(rk); else st.rel.delete(rk); return render(); }
                         const lu = e.target.dataset && e.target.dataset.lu;
-                        if (lu && st.lu) { const v = e.target.value; if (lu === 'sp') st.lu.sp = v; else (lu[0] === 'o' ? st.lu.order : st.lu.pos)[+lu.slice(1)] = v; st.lu.auto = false; return render(); }
+                        if (lu && st.lu) { const v = e.target.value; if (lu === 'sp') st.lu.sp = v; else if (lu.startsWith('r:')) st.lu.staff[lu.slice(2)] = v; else (lu[0] === 'o' ? st.lu.order : st.lu.pos)[+lu.slice(1)] = v; st.lu.auto = false; return render(); }
                         const f = e.target.dataset && e.target.dataset.f; if (!f || !form) return; form[f] = e.target.value;
                         const chk = formCheck(form), btn = box.querySelector('[data-a="saveteam"]'); if (btn) btn.disabled = !!chk.err || st.busy;
                         const fe = box.querySelector('[data-ferr]'); if (fe) fe.textContent = chk.err && form.name ? chk.err : '';
@@ -4750,6 +4812,7 @@
                                 G.inning = 1; G.half = 0; G.outs = 0; G.balls = 0; G.strikes = 0; G.score = [0, 0]; G.batOrder = [0, 0];
                                 G.lineups = [[0, 1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7, 8]];
                                 G.pitchers = [0, 0]; G.lineupPos = null; G.lnSel = null; G.lnPick = null;
+                                rotateStarter(TEAMS[G.awayIdx]); if (G.homeIdx !== G.awayIdx) rotateStarter(TEAMS[G.homeIdx]);
                                 applyLiaoBoost();
                                 G.usedBatters = [Array(TEAMS[G.awayIdx].roster.batters.length).fill(false), Array(TEAMS[G.homeIdx].roster.batters.length).fill(false)];
                                 G.usedPitchers = [Array(TEAMS[G.awayIdx].roster.pitchers.length).fill(false), Array(TEAMS[G.homeIdx].roster.pitchers.length).fill(false)];
