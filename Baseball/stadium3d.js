@@ -897,7 +897,8 @@ const Stadium3D = (function () {
     }
     function buildGLB(p) {
         const group = THREE.SkeletonUtils.clone(GLB.tpl), bones = {}, mats = {}, meshes = {};
-        const cl = m => mats[m.name] || (mats[m.name] = m.clone());
+        const OFFS = { sleeve: -4, jersey_seam: -3, accent: -3, jersey_under: -2 };      // the sleeve, its trim and the under-layer sit on the jersey's surface: without this they z-fight at the shoulder and look like tears in the shirt
+        const cl = m => { if (mats[m.name]) return mats[m.name]; const c = m.clone(); if (OFFS[m.name]) { c.polygonOffset = true; c.polygonOffsetFactor = OFFS[m.name]; c.polygonOffsetUnits = OFFS[m.name]; } return mats[m.name] = c; };
         group.traverse(o => {
             if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material = cl(o.material); (meshes[o.material.name] = meshes[o.material.name] || []).push(o); }
             if (o.isBone) bones[o.name] = o;
@@ -1346,7 +1347,7 @@ const Stadium3D = (function () {
                 if (!U) { g.lineWidth = 6; g.strokeStyle = pipe; g.lineJoin = 'round'; g.strokeText(front, w / 2, 112); }
                 g.fillStyle = U ? U.frontCol : (lum(jersey) > 0.6 ? team.c1 : '#ffffff'); g.fillText(front, w / 2, 112);
             }
-            g.strokeStyle = pipe; g.lineWidth = 4; g.beginPath(); g.moveTo(w / 2 - 22, 12); g.lineTo(w / 2, 36); g.lineTo(w / 2 + 22, 12); g.stroke();   // collar V
+            if (!GLB_KINDS[p.kind]) { g.strokeStyle = pipe; g.lineWidth = 4; g.beginPath(); g.moveTo(w / 2 - 22, 12); g.lineTo(w / 2, 36); g.lineTo(w / 2 + 22, 12); g.stroke(); }   // collar V (the sculpted model has its own collar; this stroke landed on its shoulder as white tears)
             p.jerseyT.needsUpdate = true;
             const q = p.pantsC.getContext('2d'); q.fillStyle = pantsHex; q.fillRect(0, 0, 64, 128);
             if (U && U.kor) { q.fillStyle = '#14234d'; [16, 48].forEach(x => q.fillRect(x - 2, 0, 4, 128)); }
