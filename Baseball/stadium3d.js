@@ -404,8 +404,8 @@ const Stadium3D = (function () {
         const wall = stripMesh(wallRows.filter((r, i) => Math.abs(lerp(-Math.PI, Math.PI, i / N)) < Math.PI * 0.64), 1 / 64, 1 / 3.0, new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.7, side: THREE.DoubleSide, emissive: 0x112211, emissiveIntensity: 0.15 }));
         add(wall);
 
-        // batter's eye (dark green panel behind CF)
-        const eye = new THREE.Mesh(new THREE.PlaneGeometry(34, 7), new THREE.MeshStandardMaterial({ color: 0x0b2316, roughness: 1 }));
+        // batter's eye (near-black panel behind CF; was dark green, which read as a big green slab under the scoreboard)
+        const eye = new THREE.Mesh(new THREE.PlaneGeometry(34, 7), new THREE.MeshStandardMaterial({ color: 0x0d1015, roughness: 1 }));
         eye.position.set(0, Math.max(6.5, wallH(0) + 3.5), -wallR(0) - 1.0); add(eye);
 
         // foul poles
