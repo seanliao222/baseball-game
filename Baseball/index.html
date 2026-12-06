@@ -4363,7 +4363,7 @@
                     L.sort((a, b) => b.ovr - a.ovr);
                     L.forEach((x, i) => { const q = i / L.length; x.tier = q < 0.03 ? 3 : q < 0.15 ? 2 : q < 0.45 ? 1 : 0; });
                 });
-                const LEGENDS = ['廖宣皓', '廖宣瑜', '廖奕翔', '廖祐霆'];      // always 傳奇, whatever their rating percentile
+                const LEGENDS = ['廖宣皓', '廖宣瑜', '廖奕翔', '廖祐霆', '潘威倫'];      // always 傳奇, whatever their rating percentile
                 all.forEach(x => { if (LEGENDS.includes(x.p.name)) x.tier = 3; });
                 POOL = { all, byKey: Object.fromEntries(all.map(x => [x.key, x])) };
                 return POOL;
