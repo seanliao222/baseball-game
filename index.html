@@ -4364,6 +4364,7 @@
                     L.forEach((x, i) => { const q = i / L.length; x.tier = q < 0.03 ? 3 : q < 0.15 ? 2 : q < 0.45 ? 1 : 0; });
                     if (L[0] && L[0].lg === 'CPBL') L.slice(0, Math.min(10, Math.ceil(L.length * 0.4))).forEach(x => { x.tier = 3; });      // 中職: the top 10 of each job are 傳奇 (a small group, e.g. closers, caps at 40%)
                 });
+                all.forEach(x => { if (x.ovr >= 80 && x.tier < 2) x.tier = 2; });      // a rating of 80 or more is always at least 明星
                 const LEGENDS = ['廖宣皓', '廖宣瑜', '廖奕翔', '廖祐霆', '潘威倫', '大谷翔平', '大谷 翔平'];      // always 傳奇, whatever their rating percentile
                 all.forEach(x => { if (LEGENDS.includes(x.p.name)) x.tier = 3; });
                 POOL = { all, byKey: Object.fromEntries(all.map(x => [x.key, x])) };
