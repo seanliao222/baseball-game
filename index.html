@@ -4498,6 +4498,10 @@
 #dream .stat{font-size:12px;color:#93A6BD;font-variant-numeric:tabular-nums}
 #dream table{width:100%;border-collapse:collapse;font-size:13px}
 #dream td{padding:4px 6px;border-top:1px solid #1C2636}
+#dream td.drag{touch-action:none;cursor:grab;color:#5E7189;width:20px;text-align:center;user-select:none;-webkit-user-select:none;letter-spacing:-2px}
+#dream td.drag:hover{color:#C9D6E6}
+#dream tr[data-ord]{transition:transform .15s}
+#dream tr.dragging{transition:none;background:#1A2434;position:relative;z-index:1}
 #dream td.n{text-align:right;font-variant-numeric:tabular-nums;color:#93A6BD}
 #dream h3{font-size:15px;margin:0 0 8px;font-weight:600}
 #dream .err{color:#E4595C;margin-top:8px}
@@ -4596,8 +4600,8 @@
                             <button class="b go" data-a="relsave" ${!sel.length || chk || st.busy ? 'disabled' : ''}>釋出</button></div>`;
                     } else if (st.lu) {
                         const L = st.lu, bk = bats.map(p => keyOf('B', p)), chk = luCheck(L);
-                        luHtml = `<h3>編輯先發打線</h3><div class="muted" style="margin-bottom:8px">選每一棒的球員和守位；每個守位（含指定打擊）各一人。標 ⚠ 的是不熟悉的守位，比賽中守備會變差</div>
-                            <table>${L.order.map((k, i) => `<tr><td class="n">${i + 1}</td>
+                        luHtml = `<h3>編輯先發打線</h3><div class="muted" style="margin-bottom:8px">選每一棒的球員和守位，按住左邊的 ⋮⋮ 上下拖拉可以調整棒次；每個守位（含指定打擊）各一人。標 ⚠ 的是不熟悉的守位，比賽中守備會變差</div>
+                            <table>${L.order.map((k, i) => `<tr data-ord><td class="drag" data-drag="${i}" title="拖拉調整棒次" aria-label="拖拉調整第 ${i + 1} 棒的棒次">⋮⋮</td><td class="n">${i + 1}</td>
                                 <td><select class="t s" data-lu="o${i}">${bk.map(q => `<option value="${esc(q)}" ${q === k ? 'selected' : ''}>${esc(nameOf(q))}（${esc(POS_ZH[home[q] && home[q].pos] || (home[q] && home[q].pos) || '')}・${ovrB(bats.find(p => keyOf('B', p) === q))}）</option>`).join('')}</select></td>
                                 <td><select class="t s" data-lu="p${i}">${SLOTS9.map(ps => `<option value="${ps}" ${ps === L.pos[i] ? 'selected' : ''}>${POS_ZH[ps]}</option>`).join('')}</select></td>
                                 <td style="width:20px">${offPos(k, L.pos[i]) ? '⚠' : ''}</td></tr>`).join('')}
@@ -4671,6 +4675,25 @@
                 if (!box) {
                     box = document.createElement('div'); box.id = 'dream'; document.body.appendChild(box);
                     box.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) act(el.dataset.a, el); else if (e.target === box) closeSaving(); });
+                    // 編輯先發: hold the ⋮⋮ handle and drag a row up or down to move that hitter (with his position) to another spot in the order
+                    box.addEventListener('pointerdown', e => {
+                        const h = e.target.closest('[data-drag]'); if (!h || !st.lu || st.busy) return;
+                        e.preventDefault();
+                        const rows = [...h.closest('table').querySelectorAll('tr[data-ord]')], from = +h.dataset.drag, row = rows[from], y0 = e.clientY;
+                        const mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }), hgt = row.getBoundingClientRect().height;
+                        let to = from; row.classList.add('dragging'); try { h.setPointerCapture(e.pointerId); } catch (_) { }
+                        const move = ev => {
+                            const dy = ev.clientY - y0, y = mids[from] + dy;
+                            to = mids.reduce((n, m, i) => (i !== from && m < y ? n + 1 : n), 0);
+                            rows.forEach((r, i) => { r.style.transform = i === from ? `translateY(${dy}px)` : from < to && i > from && i <= to ? `translateY(${-hgt}px)` : to < from && i >= to && i < from ? `translateY(${hgt}px)` : ''; });
+                        };
+                        const end = () => {
+                            h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', end); h.removeEventListener('pointercancel', end);
+                            if (to !== from && st.lu) { const L = st.lu; L.order.splice(to, 0, L.order.splice(from, 1)[0]); L.pos.splice(to, 0, L.pos.splice(from, 1)[0]); L.auto = false; render(); }
+                            else rows.forEach(r => { r.style.transform = ''; r.classList.remove('dragging'); });
+                        };
+                        h.addEventListener('pointermove', move); h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+                    });
                     box.addEventListener('input', e => {
                         const rk = e.target.dataset && e.target.dataset.rel;
                         if (rk != null && st.rel) { if (e.target.checked) st.rel.add(rk); else st.rel.delete(rk); return render(); }
