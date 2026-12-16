@@ -87,3 +87,7 @@ model/player.glb   3D 球員模型（由 Baseball/model/build_player.py 用 Blen
 修改 `stadium3d.js` 或 `parks.js` 後，記得更新 `index.html` 裡 `stadium3d.js?v=`、`parks.js?v=` 的版本號。
 
 球場資料說明：台灣 7 座的距離取自各球場的中文維基百科條目，甲子園取自日文維基百科；MLB 與其他日本球場是常見的公開尺寸，可能有一兩英尺或一兩公尺的出入。全壘打係數是依多年公開統計概估的約略值，不是官方數字。
+
+## 版本紀錄
+
+每次推送都會打上版本號（git tag `v1`、`v2`…），完整清單和每一版的連結在 [CHANGELOG.md](CHANGELOG.md)。
