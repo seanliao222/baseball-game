@@ -371,7 +371,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
     <script src="parks.js?v=20261115a"></script>
-    <script src="stadium3d.js?v=20261207c"></script>
+    <script src="stadium3d.js?v=20261216g"></script>
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -4318,7 +4318,7 @@
             function formCheck(f) {
                 const name = (f.name || '').trim(), en = (f.en || '').trim(), hat = (f.hat || '').trim().toUpperCase();
                 if (!name) return { err: '請輸入隊名' };
-                if ([...name].length > 4) return { err: '隊名最多 4 個字' };
+                if ([...name].length > 6) return { err: '隊名最多 6 個字' };
                 if (TEAMS.some(t => !t.dream && t.abbr === name)) return { err: `「${name}」已經是遊戲裡的球隊，換一個名字` };
                 if (Object.entries(st.teams).some(([k, t]) => +k !== st.slot && t.name === name)) return { err: `你已經有一支「${name}」了，換一個名字` };
                 if (en.length > 16) return { err: '英文隊名最多 16 個字母' };
@@ -4553,7 +4553,7 @@
                     h += `<div class="card"><h3>${fresh ? '建立你的球隊' : st.team ? '編輯球隊' : '幫你的球隊取名、選配色'}</h3>
                         ${fresh ? `<div class="muted">取個隊名、選好配色。建立後免費送你 9 名打者（每個守位一人加指定打擊）和 5 名投手，都是普通級；打贏比賽拿 MVP 代幣，再用代幣選秀補強。最多可以建立 ${DREAM_SLOTS} 支球隊，各有自己的名單。</div>` : ''}
                         <div style="margin-top:12px">${badge(prev)}</div>
-                        <label class="f">隊名（1～4 個字）</label><input class="t" data-f="name" maxlength="4" value="${esc(form.name)}" placeholder="例如：台北猛虎">
+                        <label class="f">隊名（1～6 個字）</label><input class="t" data-f="name" maxlength="6" value="${esc(form.name)}" placeholder="例如：台北猛虎">
                         <label class="f">英文隊名（可不填）</label><input class="t" data-f="en" maxlength="16" value="${esc(form.en)}" placeholder="Tigers">
                         <label class="f">帽徽（1～2 個英文字母或數字，不填就用隊名第一個字）</label><input class="t" data-f="hat" maxlength="2" value="${esc(form.hat)}" placeholder="T" style="text-transform:uppercase">
                         <label class="f">主色（帽子）</label><div class="row">${sw('c1', MAIN, form.c1)}</div>
@@ -5552,7 +5552,7 @@
                 barGrad.addColorStop(0, t.c1); barGrad.addColorStop(1, t.c2 || t.c1);
                 ctx.fillStyle = barGrad; drawRoundRect(ctx, x + 5, y + 6, 7, btnH - 12, 3); ctx.fill();
 
-                const abbrLen = t.abbr.length; const abbrSz = abbrLen <= 2 ? 22 : abbrLen === 3 ? 18 : 14;
+                const abbrLen = t.abbr.length; const abbrSz = abbrLen <= 2 ? 22 : abbrLen === 3 ? 18 : abbrLen === 4 ? 14 : 12;
                 txt(t.abbr, x + btnW / 2 + 6, y + btnH / 2 + 7, abbrSz, (hover || isSelected) ? '#fff' : '#cce8ff');
                 ctx.font = '9px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(160,200,255,0.4)'; ctx.fillText(t.name, x + btnW / 2 + 6, y + btnH - 6);
                 if (isSelected) { ctx.font = 'bold 9px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffff88'; ctx.fillText('✓ 已選', x + btnW / 2 + 6, y + 13); }
@@ -6424,7 +6424,7 @@
             const awAbbrSz = aw.abbr.length <= 2 ? 18 : 13;
             const hwAbbrSz = hw.abbr.length <= 2 ? 18 : 13;
             ctx.font = `bold ${awAbbrSz}px "PingFang TC", "Microsoft JhengHei", Arial`; ctx.textAlign = 'left';
-            ctx.fillStyle = aw.c1; ctx.fillText(aw.abbr, spX + 8, scY);
+            ctx.fillStyle = aw.c1; ctx.fillText(aw.abbr, spX + 8, scY, 46);
             // Score flash glow when run scores
             [0, 1].forEach(si => {
                 if (G.scoreFlash[si] <= 0) return;
@@ -6446,7 +6446,7 @@
             txt(`${G.score[1]}`, spX + spW - 68, scY, 28, s1Col);
             if (G.scoreFlash[1] > 0) ctx.restore();
             ctx.font = `bold ${hwAbbrSz}px "PingFang TC", "Microsoft JhengHei", Arial`; ctx.textAlign = 'right';
-            ctx.fillStyle = hw.c1; ctx.fillText(hw.abbr, spX + spW - 8, scY);
+            ctx.fillStyle = hw.c1; ctx.fillText(hw.abbr, spX + spW - 8, scY, 46);
 
             ctx.strokeStyle = 'rgba(80,130,190,0.3)'; ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(spX + 8, scY + 8); ctx.lineTo(spX + spW - 8, scY + 8); ctx.stroke();
@@ -6711,8 +6711,8 @@
                 ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1; drawRoundRect(ctx, badgeX, H / 2 - 38, 110, 76, 8); ctx.stroke();
                 const aw2 = TEAMS[G.awayIdx], hw2 = TEAMS[G.homeIdx];
                 ctx.font = 'bold 10px Arial'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(200,220,255,0.7)';
-                ctx.fillText(aw2.abbr, badgeX + 10, H / 2 - 20);
-                ctx.textAlign = 'right'; ctx.fillText(hw2.abbr, badgeX + 100, H / 2 - 20);
+                ctx.fillText(aw2.abbr, badgeX + 10, H / 2 - 20, 44);
+                ctx.textAlign = 'right'; ctx.fillText(hw2.abbr, badgeX + 100, H / 2 - 20, 44);
                 ctx.font = 'bold 26px Arial'; ctx.textAlign = 'center';
                 ctx.fillStyle = G.half === 1 ? '#FFD700' : '#fff'; ctx.fillText(G.score[0], badgeX + 28, H / 2 + 12);
                 ctx.fillStyle = 'rgba(180,200,220,0.6)'; ctx.fillText('−', badgeX + 55, H / 2 + 12);

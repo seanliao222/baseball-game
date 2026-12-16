@@ -77,7 +77,7 @@ const Stadium3D = (function () {
         const fg = lum(base) > 0.55 ? '#111111' : '#ffffff', logo = team ? (team.hatLogo || team.abbr) : '⚾';
         g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
         g.font = 'bold ' + (logo.length > 1 ? 66 : 84) + 'px "PingFang TC","Microsoft JhengHei",Arial'; g.fillText(logo, w / 2, h / 2 - 6);
-        if (team) { g.font = 'bold 22px "PingFang TC","Microsoft JhengHei",Arial'; g.fillText(team.abbr, w / 2, h - 30); }
+        if (team) { g.font = 'bold 22px "PingFang TC","Microsoft JhengHei",Arial'; g.fillText(team.abbr, w / 2, h - 30, w - 24); }
         if (flagTexRef) flagTexRef.needsUpdate = true;
     }
     let flashPts = null, vidRT = null, vidCam = null, videoPlane = null, vidTick = 0;
@@ -591,7 +591,7 @@ const Stadium3D = (function () {
         // score rows
         const row = (y, abbr, score, col, act) => {
             g.fillStyle = col; g.fillRect(34, y - 40, 14, 80);
-            g.fillStyle = act ? '#ffffff' : '#9aa3b8'; g.textAlign = 'left'; g.font = 'bold 76px "PingFang TC","Microsoft JhengHei",Arial'; g.fillText(abbr, 66, y);
+            g.fillStyle = act ? '#ffffff' : '#9aa3b8'; g.textAlign = 'left'; g.font = 'bold 76px "PingFang TC","Microsoft JhengHei",Arial'; g.fillText(abbr, 66, y, 170);
             g.fillStyle = '#ffcc33'; g.textAlign = 'right'; g.font = 'bold 110px Arial'; g.fillText(String(score), 370, y);
         };
         row(100, info.awayAbbr, G.score[0], info.awayCol, G.half === 0);
@@ -1267,20 +1267,25 @@ const Stadium3D = (function () {
         'APBC Japan': { noPiping: true, jpn: true, pinstripe: '#1b2a5c', always: true, trim: '#1b2a5c', front: () => '', frontCol: '#1b2a5c', sock: '#1b2a5c', accent: '#1b2a5c', cap: '#14234d', whitePants: true, jerseyOverride: () => '#f6f6f8' },
         // 亞冠賽 2026 韓國: white jersey, navy script "Korea" with red outline, navy side panels edged in red, white pants with navy side stripe, navy cap
         'APBC South Korea': { noPiping: true, kor: true, trim: '#14234d', front: () => '', frontCol: '#14234d', sock: '#14234d', accent: '#C8102E', cap: '#14234d', whitePants: true, jerseyOverride: () => '#f6f6f8' },
+        // 中職: the English wordmark across the chest (keyed 'CPBL …' apart from Cleveland / 中日, which share the names)
+        'CPBL Guardians': { trim: '#ffffff', front: () => 'Guardians', frontCol: '#ffffff', sock: '#002255', accent: '#ffffff', frontSize: 24 },
+        'CPBL Monkeys': { trim: '#ffffff', front: () => 'Rakuten', frontCol: '#ffffff', sock: '#990000', accent: '#ffffff', frontSize: 26 },
+        'CPBL Dragons': { trim: '#ffffff', front: () => 'Dragons', frontCol: '#ffffff', sock: '#DD0000', accent: '#ffffff', frontSize: 26 },
         Yankees: { noPiping: true, pinstripe: '#0c2340', trim: '#0c2340', front: h => h ? '' : 'NEW YORK', frontCol: '#0c2340', sock: '#0c2340', accent: '#0c2340', frontSize: 34 }
     };
+    const uniKey = t => (t.lg === 'CPBL' && UNI['CPBL ' + t.name]) ? 'CPBL ' + t.name : t.name;
     function dressTeam(p, team, isHome, opts = {}) {
         const key = [team.abbr, team.c1, team.c2, team.jersey, team.hatLogo, isHome, opts.helmet, opts.number, p.skinKey, p.chestNum].join('|');      // colours too: the player's own team can be recoloured
         if (p.teamKey === key) return; p.teamKey = key;
         const jl = lum(team.jersey || '#ffffff');
-        const U0 = UNI[team.name] || null;
+        const U0 = UNI[uniKey(team)] || null;
         const jersey = U0 && U0.jerseyOverride ? U0.jerseyOverride(isHome) : (isHome ? (team.jersey || '#ffffff') : (jl > 0.8 ? '#c4c9d2' : (team.jersey || '#c4c9d2')));
         const c2 = team.c2 && team.c2.toLowerCase() !== '#ffffff' ? team.c2 : team.c1;
         p.mats.jersey.color.set(0xffffff); p.mats.pants.color.set(0xffffff); p.mats.sleeve.color.set(jersey); p.mats.hips.color.set(isHome ? '#f3f3f6' : '#c9ced8');
         p.mats.accent.color.set(isHome ? (jl > 0.6 ? '#f1f1f4' : c2) : c2);
-        if (p.fancy && FANCY_TEAMS[team.name] && !UNI[team.name]) p.mats.accent.color.set(FANCY_TEAMS[team.name].ink);
+        if (p.fancy && FANCY_TEAMS[team.name] && !UNI[uniKey(team)]) p.mats.accent.color.set(FANCY_TEAMS[team.name].ink);
         p.mats.band.color.set(c2);
-        const U = UNI[team.name] || null, pantsHex = (isHome || (U && U.whitePants)) ? '#f3f3f6' : '#c9ced8';
+        const U = UNI[uniKey(team)] || null, pantsHex = (isHome || (U && U.whitePants)) ? '#f3f3f6' : '#c9ced8';
         if (U) { p.mats.accent.color.set(U.accent); p.mats.band.color.set(U.accent); }
         // jersey texture: front lettering, side piping, subtle fabric noise
         {
@@ -1343,9 +1348,9 @@ const Stadium3D = (function () {
                 g.strokeStyle = ink; g.lineWidth = 3.4; g.beginPath(); g.moveTo(w / 2 - 48, 120); g.quadraticCurveTo(w / 2, 130, w / 2 + 48, 120); g.stroke();   // swash underline
             }
             if (front) {
-                g.font = (U ? 'italic bold ' + (U.frontSize || 40) : 'bold ' + (lt <= 2 ? 58 : lt === 3 ? 46 : 36)) + 'px "PingFang TC","Microsoft JhengHei",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-                if (!U) { g.lineWidth = 6; g.strokeStyle = pipe; g.lineJoin = 'round'; g.strokeText(front, w / 2, 112); }
-                g.fillStyle = U ? U.frontCol : (lum(jersey) > 0.6 ? team.c1 : '#ffffff'); g.fillText(front, w / 2, 112);
+                g.font = (U ? 'italic bold ' + (U.frontSize || 40) : 'bold ' + (lt <= 2 ? 58 : lt === 3 ? 46 : lt === 4 ? 36 : 22)) + 'px "PingFang TC","Microsoft JhengHei",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+                if (!U) { g.lineWidth = 6; g.strokeStyle = pipe; g.lineJoin = 'round'; g.strokeText(front, w / 2, 112, 120); }
+                g.fillStyle = U ? U.frontCol : (lum(jersey) > 0.6 ? team.c1 : '#ffffff'); g.fillText(front, w / 2, 112, 120);
             }
             if (!GLB_KINDS[p.kind]) { g.strokeStyle = pipe; g.lineWidth = 4; g.beginPath(); g.moveTo(w / 2 - 22, 12); g.lineTo(w / 2, 36); g.lineTo(w / 2 + 22, 12); g.stroke(); }   // collar V (the sculpted model has its own collar; this stroke landed on its shoulder as white tears)
             p.jerseyT.needsUpdate = true;
