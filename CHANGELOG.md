@@ -2,8 +2,13 @@
 
 每一次推送都是一個版本，版本號 `v1`、`v2`…依推送順序編號（git tag）。點版本號可以看那一版的完整檔案，點 commit 可以看那次改了什麼。網站只顯示最新版。
 
+## 2026-12-20
+
+- [v196](https://github.com/seanliao222/baseball-game/tree/v196) · 簡單模式調難一點；我的球隊可分開選主曲與嗆司曲，新增玖壹壹〈做你的格〉
+
 ## 2026-12-16
 
+- [v195](https://github.com/seanliao222/baseball-game/tree/v195) · [`2fb3117`](https://github.com/seanliao222/baseball-game/commit/2fb3117) · CPBL English chest wordmarks (Guardians, Rakuten, Dragons); My Team name up to 6 characters
 - [v194](https://github.com/seanliao222/baseball-game/tree/v194) · 補上版本號 v1～v193 與這份版本紀錄
 
 ## 2026-12-09

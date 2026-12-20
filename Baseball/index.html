@@ -2769,7 +2769,8 @@
                 Chinese_Taipei: 'kPXAiorEHTY',  // 緯來體育台 經典賽〈今天的我〉MV
                 South_Korea: 'AB5qVY4dlyc',     // 신한은행 야구 국가대표팀 응원가〈너를 위해 부른다〉
                 Australia: 'XfR9iY5y94s',       // Men At Work — Down Under
-                USA: 'EPhWR4d3FJQ'              // Bruce Springsteen — Born in the U.S.A.
+                USA: 'EPhWR4d3FJQ',             // Bruce Springsteen — Born in the U.S.A.
+                NineOneOne: 'sA9GwtXFKYg'       // 玖壹壹〈做你的格 Be Your Brother〉官方 MV（只給我的球隊選）
             };
             // 只循環這一段（秒）：key -> [開始, 結束]；〈我們的歌〉取 YouTube「重播次數最多」的高潮副歌
             const YT_RANGE = { CPBL_Legends: [201, 245] };
@@ -2791,9 +2792,13 @@
             // songs a 我的球隊 team can pick (keys of YT_TRACKS / the original tunes in music/); '' = the default chorus
             const SONGS = [['', '預設：ARASHI〈Five〉副歌'], ['Brothers', '中信兄弟〈奪還〉'], ['Lions', '統一獅〈制霸天下〉'], ['Monkeys', '樂天桃猿〈做伙〉'],
                 ['Guardians', '富邦悍將〈藍色力量〉'], ['Dragons', '味全龍〈Run & Roar〉'], ['Hawks', '台鋼雄鷹〈做伙拚〉'], ['CPBL_Legends', '中職〈我們的歌〉'],
-                ['Chinese_Taipei', '中華隊〈今天的我〉'], ['South_Korea', '韓國隊〈너를 위해 부른다〉'], ['Dodgers', '道奇〈I Love L.A.〉'], ['Yankees', '洋基〈New York, New York〉'],
+                ['NineOneOne', '玖壹壹〈做你的格〉'], ['Chinese_Taipei', '中華隊〈今天的我〉'], ['South_Korea', '韓國隊〈너를 위해 부른다〉'], ['Dodgers', '道奇〈I Love L.A.〉'], ['Yankees', '洋基〈New York, New York〉'],
                 ['Australia', '澳洲〈Down Under〉'], ['USA', '美國〈Born in the U.S.A.〉'], ['Japan', '原創應援曲：日本隊'], ['Dominican_Rep', '原創應援曲：多明尼加'],
                 ['Puerto_Rico', '原創應援曲：波多黎各'], ['Mexico', '原創應援曲：墨西哥'], ['Italy', '原創應援曲：義大利']];
+            // 嗆司曲 (runners on) a 我的球隊 team can pick: '' = the main song's own team chant, 'none' = keep the main song, then the chants, then any other song
+            const CHANTS = [['', '自動：主曲球隊的嗆司曲（沒有就繼續播主曲）'], ['none', '不換，繼續播主曲'], ['Brothers_chant', '中信兄弟〈王者信念〉'], ['Lions_chant', '統一獅〈放手一搏〉'],
+                ['Monkeys_chant', '樂天桃猿〈勇敢前行〉'], ['Guardians_chant', '富邦悍將〈Go 富邦悍將〉'], ['Dragons_chant', '味全龍〈龍光乍現〉'], ['Hawks_chant', '台鋼雄鷹〈強棒出擊〉']]
+                .concat(SONGS.slice(1));
             const hash = str => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return Math.abs(h); };
 
             function ensureCtx() {
@@ -2953,7 +2958,7 @@
                 else if (cur && cur.type === 'file' && cur.el.paused) cur.el.play().catch(() => { });
             }
             return {
-                SONGS,
+                SONGS, CHANTS,
                 get enabled() { return enabled; },
                 get blocked() { return blocked && enabled; },
                 unlockPlay,
@@ -2970,7 +2975,7 @@
                 tick(team, runnersOn) {
                     want = (enabled && team) ? team : null;
                     const base = want ? fileKey(want) : '', useChant = mode === 'chant' || (mode === 'auto' && runnersOn);
-                    const wantKey = want ? (useChant && YT_TRACKS[base + '_chant'] ? base + '_chant' : base) : '';
+                    const ch = want && want.chant, wantKey = !want ? '' : !useChant || ch === 'none' ? base : ch ? ch : YT_TRACKS[base + '_chant'] ? base + '_chant' : base;      // ch: a 我的球隊 team's chosen 嗆司曲
                     if (cur && cur.key !== wantKey) { vol = Math.max(0, vol - 0.05); if (vol <= 0) { cur.stop(); cur = null; } }
                     else if (cur) vol = Math.min(1, vol + 0.03);
                     if ((monN++ % 15) === 0) monitor();
@@ -3557,11 +3562,11 @@
                 const batter = getBatter();
                 const inZone = isStrikePos(G._actualAimX, G._actualAimY);
                 const aiSwingMult = [1.15, 1.2, 1.4][G.difficulty];
-                const aiErrMult = [1.3, 0.45, 0.25][G.difficulty];
+                const aiErrMult = [0.9, 0.45, 0.25][G.difficulty];
                 // the batter decides on where the pitch *looks* to be (eye-dependent noise), never on the true ball/strike call
                 const eyeR = ratingsOf(batter).eye, pn = (100 - eyeR) / 100 * 0.45 + 0.08;
                 const far = Math.max(Math.abs(G._actualAimX + rnd(-pn, pn)), Math.abs(G._actualAimY + rnd(-pn, pn))), prot = G.strikes >= 2 ? 1.35 : 1;
-                const base = G.difficulty === 0 ? 0.65 : far < 0.6 ? 0.78 : far < 1.0 ? 0.68 : far < 1.35 ? 0.48 : far < 1.8 ? 0.27 : 0.10;      // easy: swings freely, strike or ball
+                const base = G.difficulty === 0 ? (far < 1.0 ? 0.7 : far < 1.35 ? 0.56 : far < 1.8 ? 0.4 : 0.2) : far < 0.6 ? 0.78 : far < 1.0 ? 0.68 : far < 1.35 ? 0.48 : far < 1.8 ? 0.27 : 0.10;      // easy: chases more than normal, but not at everything
                 const skill = 1.0 + (batter.con - 60) / 250 - (eyeR - 60) / 400 * (far > 1 ? 1 : 0);
                 G.aiSwing = Math.random() < Math.min(0.95, base * prot * skill * aiSwingMult + (G.strikes >= 2 ? 0.08 : 0));
                 const sacSit = G.outs < 2 && (G.runners[0] || G.runners[1]) && !G.runners[2] && G.strikes < 2 && Math.abs(G.score[0] - G.score[1]) <= 2;
@@ -3574,8 +3579,8 @@
                 G.phase = PH.BALL_FLIGHT;
             } else {
                 G.phase = PH.BATTING; G.phPos = 0; G.phPressed = false; G.phDone = false; G.phValue = 0;
-                const phMult = [0.55, 1.20, 1.5][G.difficulty];
-                G.phSpeed = (0.008 + speedMult * 0.005) * phMult; G.phW = [0.7, 1.4, 1.8][G.difficulty];
+                const phMult = [0.8, 1.20, 1.5][G.difficulty];
+                G.phSpeed = (0.008 + speedMult * 0.005) * phMult; G.phW = [1.1, 1.4, 1.8][G.difficulty];
             }
         }
 
@@ -3587,7 +3592,7 @@
             const batter = getBatter(), _pt = getPitcher();
             const timing = clamp(1 - Math.abs(phVal - 0.50) * 1.2, 0, 1);
             const dist = Math.hypot(cx - G._actualAimX, cy - G._actualAimY), contact = clamp(1 - dist / (1.6 + batter.con / 100), 0, 1);
-            const qualAdj = playerBatting() ? [0.12, -0.12, -0.20][G.difficulty] : [-0.12, 0.12, 0.20][G.difficulty];
+            const qualAdj = playerBatting() ? [0.06, -0.12, -0.20][G.difficulty] : [-0.06, 0.12, 0.20][G.difficulty];
             const q = clamp(timing * 0.6 + contact * 0.4 + qualAdj - (G.pitchGreat ? 0.1 : 0), 0, 1);
             const spd = ((batter.spd || 60) - 60) / 400, r = Math.random();
             let type;
@@ -3628,7 +3633,7 @@
         // no contact on a pitch (ball, called strike, swing and miss): the runner is already going, so it plays like a steal of 2nd
         function hnrGo() {
             if (!G.hnr || !hnrSit()) return null;
-            const bat = G.half, roster = batTeamInfo().roster.batters, dm = [0.10, -0.08, -0.14][G.difficulty];
+            const bat = G.half, roster = batTeamInfo().roster.batters, dm = [0.04, -0.08, -0.14][G.difficulty];
             const spdOf = k => { const sl = runnerSlotAt(k); return sl != null ? roster[G.lineups[bat][sl]].spd : 60; };
             if (G.runners[1]) {                                              // 1st + 2nd: the throw goes to 3rd
                 if (Math.random() < clamp(0.56 + (spdOf(1) - 60) / 220 + dm, 0.2, 0.9)) { G.runners = [false, true, true]; return { txt: '打帶跑：兩名跑者各進一壘', end: false }; }
@@ -3649,8 +3654,8 @@
             const timingScore = clamp(1 - timingDist * 1.4, 0, 1);
             const batter = getBatter();
             const contactDist = Math.sqrt(Math.pow(cx - G._actualAimX, 2) + Math.pow(cy - G._actualAimY, 2));
-            const contactScore = clamp(1 - contactDist / ((1.1 + 0.9 * contactScale(batter)) * (G.power ? 0.6 : 1) * [1.15, 0.8, 0.65][G.difficulty]), 0, 1);      // power swing: a much smaller contact circle
-            const qualAdj = playerBatting() ? [0.20, -0.22, -0.30][G.difficulty] : [-0.14, 0.20, 0.28][G.difficulty];
+            const contactScore = clamp(1 - contactDist / ((1.1 + 0.9 * contactScale(batter)) * (G.power ? 0.6 : 1) * [0.92, 0.8, 0.65][G.difficulty]), 0, 1);      // power swing: a much smaller contact circle
+            const qualAdj = playerBatting() ? [-0.06, -0.22, -0.30][G.difficulty] : [-0.05, 0.20, 0.28][G.difficulty];
             const _pt = getPitcher(), platoon = (batSideOf(batter, _pt) === (_pt.throws || 'R')) ? -0.03 : 0.015;      // same-handed matchups favour the pitcher
             const zoneFar = Math.max(Math.abs(G._actualAimX), Math.abs(G._actualAimY)), chase = Math.max(0, zoneFar - (1 + BALL_R));      // how far outside the zone the pitch is
             let quality = clamp(timingScore * 0.55 + contactScore * 0.45 + qualAdj + platoon - (G.pitchGreat ? 0.12 : 0), 0, 1);
@@ -3661,11 +3666,11 @@
             if (quality > 0.78) {
                 const hrChance = ((batter.pow - 50) / 80 + (G.power ? 0.16 + (batter.pow - 50) / 300 : 0)) * parkPF();      // the ballpark counts: Coors Field carries, Oracle Park does not
                 if (Math.random() < hrChance) type = 'HR';
-                else if (Math.random() < [0.14, 0.28, 0.36][G.difficulty]) type = 'OUT';      // even a well-struck ball is sometimes hit right at a fielder
+                else if (Math.random() < [0.22, 0.28, 0.36][G.difficulty]) type = 'OUT';      // even a well-struck ball is sometimes hit right at a fielder
                 else if (Math.random() < clamp(0.03 + (batter.spd - 45) / 220, 0.03, 0.2)) type = '3B';      // a ball in the gap, legged out by a fast runner
                 else type = Math.random() < (G.power ? 0.78 : 0.5) ? '2B' : '1B';
             } else if (quality > 0.55) {
-                type = Math.random() < [0.78, 0.62, 0.52][G.difficulty] ? '1B' : 'OUT';
+                type = Math.random() < [0.66, 0.62, 0.52][G.difficulty] ? '1B' : 'OUT';
                 if (G.power && type === '1B') { const r2 = Math.random(); if (r2 < (0.12 + (batter.pow - 50) / 300) * parkPF()) type = 'HR'; else if (r2 < 0.42) type = '2B'; }      // a solid power swing carries
             } else if (quality > 0.32) {
                 type = Math.random() < 0.42 ? '1B' : 'OUT';
@@ -3766,7 +3771,7 @@
         function startSteal(opt) {
             const bat = G.half, roster = batTeamInfo().roster.batters;
             const spdAvg = G.lineups[bat].reduce((a, i) => a + roster[i].spd, 0) / 9;
-            const dm = [0.10, -0.08, -0.14][G.difficulty];
+            const dm = [0.04, -0.08, -0.14][G.difficulty];
             // chance a runner beats the throw: 2nd is easiest, 3rd harder, home very hard
             const spdOf = k => { const sl = runnerSlotAt(k); return sl != null ? roster[G.lineups[bat][sl]].spd : spdAvg; };      // the runner himself (a pinch runner counts)
             const pOf = k => clamp([0.7, 0.46, 0.14][k] + (spdOf(k) - 60) / 220 + dm, 0.05, 0.88);
@@ -4025,7 +4030,7 @@
         function tiredness(pitcher, pc) { return clamp((pc - pitcher.stm * 0.5) / (pitcher.stm * 0.7), 0, 1.2); }
         function simAtBat(batter, pitcher, pc = 0) {
             const tire = tiredness(pitcher, pc);
-            const diffPitchAdj = [0.7, 1.3, 1.6][G.difficulty];
+            const diffPitchAdj = [0.9, 1.3, 1.6][G.difficulty];
             const ctrl = clamp(pitcher.ctrl / 100 * diffPitchAdj * (1 - tire * 0.18), 0.3, 1.0);
             const vel = clamp(pitcher.vel / 100 * diffPitchAdj * (1 - tire * 0.12), 0.5, 1.0);
             const con = batter.con / 100;
@@ -4308,13 +4313,13 @@
                 const made = [];
                 DREAM_TEAMS.forEach((T, i) => {
                     const t = st.teams[i + 1];
-                    if (t) { Object.assign(T, { abbr: t.name, name: t.en || 'My Team', hatLogo: t.hat || t.name.slice(0, 1), c1: t.c1, c2: t.c2, jersey: t.jersey, song: t.song || '' }); made.push(t.name); }
-                    else Object.assign(T, { abbr: i ? '' : '我的球隊', name: 'My Team', hatLogo: 'M', c1: '#E8B33D', c2: '#1A2434', jersey: '#FFFFFF', song: '' });      // unused slots get no name, so no tab entry can point at them
+                    if (t) { Object.assign(T, { abbr: t.name, name: t.en || 'My Team', hatLogo: t.hat || t.name.slice(0, 1), c1: t.c1, c2: t.c2, jersey: t.jersey, song: t.song || '', chant: t.chant || '' }); made.push(t.name); }
+                    else Object.assign(T, { abbr: i ? '' : '我的球隊', name: 'My Team', hatLogo: 'M', c1: '#E8B33D', c2: '#1A2434', jersey: '#FFFFFF', song: '', chant: '' });      // unused slots get no name, so no tab entry can point at them
                 });
                 const tab = LEAGUE_TABS.find(x => x.id === 'DREAM');
                 if (tab) tab.groups[0][1] = made.length ? made : ['我的球隊'];
             }
-            function formFrom(t) { t = t || { name: '', en: '', hat: '', c1: '#0A2A66', c2: '#E8B33D', jersey: '#FFFFFF', song: '' }; return { name: t.name, en: t.en, hat: t.hat, c1: t.c1, c2: t.c2, jer: t.jersey === t.c1 && t.jersey !== '#FFFFFF' ? 'main' : t.jersey, song: t.song || '' }; }
+            function formFrom(t) { t = t || { name: '', en: '', hat: '', c1: '#0A2A66', c2: '#E8B33D', jersey: '#FFFFFF', song: '', chant: '' }; return { name: t.name, en: t.en, hat: t.hat, c1: t.c1, c2: t.c2, jer: t.jersey === t.c1 && t.jersey !== '#FFFFFF' ? 'main' : t.jersey, song: t.song || '', chant: t.chant || '' }; }
             function formCheck(f) {
                 const name = (f.name || '').trim(), en = (f.en || '').trim(), hat = (f.hat || '').trim().toUpperCase();
                 if (!name) return { err: '請輸入隊名' };
@@ -4323,8 +4328,8 @@
                 if (Object.entries(st.teams).some(([k, t]) => +k !== st.slot && t.name === name)) return { err: `你已經有一支「${name}」了，換一個名字` };
                 if (en.length > 16) return { err: '英文隊名最多 16 個字母' };
                 if (!/^[A-Z0-9]{0,2}$/.test(hat)) return { err: '帽徽請用 1～2 個英文字母或數字' };
-                const song = MUSIC.SONGS.some(([k]) => k === f.song) ? f.song : '';
-                return { row: { name, en, hat, c1: f.c1, c2: f.c2, jersey: f.jer === 'main' ? f.c1 : f.jer, song } };
+                const song = MUSIC.SONGS.some(([k]) => k === f.song) ? f.song : '', chant = MUSIC.CHANTS.some(([k]) => k === f.chant) ? f.chant : '';
+                return { row: { name, en, hat, c1: f.c1, c2: f.c2, jersey: f.jer === 'main' ? f.c1 : f.jer, song, chant } };
             }
             const POS_ZH = { C: '捕手', '1B': '一壘', '2B': '二壘', '3B': '三壘', SS: '游擊', LF: '左外野', CF: '中外野', RF: '右外野', DH: '指定打擊', OF: '外野', IF: '內野' };
             function luCheck(L) {
@@ -4559,8 +4564,10 @@
                         <label class="f">主色（帽子）</label><div class="row">${sw('c1', MAIN, form.c1)}</div>
                         <label class="f">副色（帽徽、滾邊）</label><div class="row">${sw('c2', ACC, form.c2)}</div>
                         <label class="f">球衣</label><div class="row">${JER.map(([c, zh]) => `<button class="b ${form.jer === c ? 'on' : ''}" data-a="sw" data-k="jer" data-v="${c}">${zh}</button>`).join('')}</div>
-                        <label class="f">應援曲（你的球隊進攻時播放；有嗆司曲的球隊，壘上有人時會換嗆司曲）</label>
+                        <label class="f">主曲（你的球隊進攻時播放）</label>
                         <select class="t" data-f="song">${MUSIC.SONGS.map(([k, zh]) => `<option value="${k}" ${form.song === k ? 'selected' : ''}>${esc(zh)}</option>`).join('')}</select>
+                        <label class="f">嗆司曲（壘上有人時改播）</label>
+                        <select class="t" data-f="chant">${MUSIC.CHANTS.map(([k, zh]) => `<option value="${k}" ${form.chant === k ? 'selected' : ''}>${esc(zh)}</option>`).join('')}</select>
                         <div class="err" data-ferr>${chk.err && form.name ? esc(chk.err) : ''}</div>
                         <div class="row" style="margin-top:16px">${st.team && !fresh ? '<button class="b" data-a="cancel">取消</button>' : ''}<span style="flex:1"></span>
                         <button class="b go" data-a="saveteam" ${st.busy || chk.err ? 'disabled' : ''}>${fresh ? '建立球隊' : '儲存'}</button></div>
@@ -4615,7 +4622,7 @@
                     } else luHtml = `<div class="row" style="margin-bottom:8px"><h3 style="flex:1;margin:0">球員名單 <span class="muted">${st.roster.length} 人${st.team && st.team.lineup ? ' · 自訂先發' : ' · 自動排先發'}</span></h3><button class="b" data-a="relopen">釋出球員</button><button class="b" data-a="luedit">編輯先發</button></div>
                         <table>${bats.map(rowB).join('')}${pitsShown.map(rowP).join('')}</table>`;
                     h += `<div class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1">${badge(st.team || { name: '我的球隊', en: '', hat: '', c1: cur().c1, c2: cur().c2, jersey: cur().jersey })}</div>${st.editing ? '' : '<button class="b" data-a="edit">編輯球隊</button>'}</div>
-                        ${st.team ? `<div class="muted" style="margin:-4px 0 12px">應援曲：${esc((MUSIC.SONGS.find(([k]) => k === (st.team.song || '')) || MUSIC.SONGS[0])[1])}</div>` : ''}
+                        ${st.team ? `<div class="muted" style="margin:-4px 0 12px">主曲：${esc((MUSIC.SONGS.find(([k]) => k === (st.team.song || '')) || MUSIC.SONGS[0])[1])}　嗆司曲：${esc((MUSIC.CHANTS.find(([k]) => k === (st.team.chant || '')) || MUSIC.CHANTS[0])[1])}</div>` : ''}
                         ${luHtml}</div>`;
                     const done = st.rounds.filter(r => r.kind === 'draft' && r.pick != null).slice(0, 8);
                     if (done.length) h += `<div class="card"><h3>選秀紀錄</h3><table>${done.map(r => { const c = r.candidates, k = c[r.pick]; if (!k) return `<tr><td>${new Date(r.picked_at || r.created_at).toLocaleDateString('zh-TW')}</td><td>都不要（+1 點）</td><td class="muted">${c.map(x => esc(x.player.name)).join('、')}</td></tr>`; return `<tr><td>${new Date(r.picked_at || r.created_at).toLocaleDateString('zh-TW')}</td><td>選了 ${esc(k.player.name)} ${tierTag(k.tier)}</td><td class="muted">沒選：${c.filter((_, i) => i !== r.pick).map(x => esc(x.player.name)).join('、')}</td></tr>`; }).join('')}</table></div>`;
@@ -4716,7 +4723,7 @@
             async function saveIfChanged() {
                 if (form && !st.busy) {
                     const chk = formCheck(form), t = st.team || {};
-                    const changed = chk.row && (!st.team || ['name', 'en', 'hat', 'c1', 'c2', 'jersey', 'song'].some(k => (chk.row[k] || '') !== (t[k] || '')));
+                    const changed = chk.row && (!st.team || ['name', 'en', 'hat', 'c1', 'c2', 'jersey', 'song', 'chant'].some(k => (chk.row[k] || '') !== (t[k] || '')));
                     if (changed) { await act('saveteam'); if (st.err) return false; }
                 }
                 return true;
@@ -5012,7 +5019,7 @@
                         if (G.isDraggingBat) { const sens = 0.008; G.curX = clamp(G.baseCurX + (mouseX - G.dragStartX) * sens, -1.5, 1.5); G.curY = clamp(G.baseCurY + (mouseY - G.dragStartY) * sens, -1.5, 1.5); }
                     } else { G.curX = clamp((mouseX - SZcx) / (SZw / 2), -1.5, 1.5); G.curY = clamp((mouseY - SZcy) / (SZh / 2), -1.5, 1.5); }
                     // timing cursor is tied to the ball: the SWEET spot (phPos 0.5) is exactly when the ball crosses the plate.
-                    // phW = how fast the bar sweeps per pitch-flight (easy 0.7 / normal 1.0 / hard 1.4)
+                    // phW = how fast the bar sweeps per pitch-flight (easy 1.1 / normal 1.4 / hard 1.8)
                     const flightT = (G.frame - G.ballFrame) / G.ballDur, phW = G.phW || 1;
                     G.phPos = clamp(0.5 + (flightT - 1) * phW, 0, 1);
                     if (flightT >= 1 + 0.16 / phW) G.phDone = true;   // pitch is already in the catcher's mitt
@@ -6583,10 +6590,10 @@
 
         function renderBatCursor() {
             const batter = getBatter(); const cx = SZcx + G.curX * (SZw / 2), cy = SZcy + G.curY * (SZh / 2);
-            const diffMult = [0.95, 0.7, 0.5][G.difficulty];      // drawn size only: easy used to be 1.3, which filled the whole strike zone
+            const diffMult = [0.8, 0.7, 0.5][G.difficulty];      // drawn size only, tracks the real contact size in resolveSwing (easy 0.92 / normal 0.8 / hard 0.65)
             const bs = contactScale(batter), rx = 40 * bs * diffMult, ry = 24 * bs * diffMult;      // the contact box grows with 巧打
             if (G.power) {                                 // power swing: the bat is a small circle
-                const rr = Math.min(rx, ry) * 0.78 * (G.difficulty === 0 ? 0.68 : 1);      // keeps easy mode's power circle the same size as before the box was shrunk
+                const rr = Math.min(rx, ry) * 0.78;
                 ctx.fillStyle = 'rgba(255, 90, 40, 0.2)'; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill();
                 ctx.strokeStyle = 'rgba(255,120,60,0.98)'; ctx.lineWidth = 3; ctx.stroke();
                 ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
